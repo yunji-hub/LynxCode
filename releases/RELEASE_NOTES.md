@@ -2,7 +2,7 @@
 
 AI 建站工作台，支持中英文界面、模型配置、代码编辑与项目预览。
 
-下载并运行 LynxCode-windows-x64-setup-0.1.0.exe，在应用设置中配置模型服务及 API Key。SHA256SUMS.txt 提供安装包校验值，源码通过下方 Source code 下载。
+下载并运行 LynxCode-windows-x64-setup-0.1.0.exe，在应用设置中配置模型服务及 API Key。源码通过下方 Source code 下载。
 
 AI website building workbench with Chinese and English interfaces, model configuration, code editing and project previews. Run the Windows x64 installer and configure your provider in settings.
 
