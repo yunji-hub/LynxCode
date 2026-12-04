@@ -1,0 +1,14 @@
+.SideBarDropDown {
+  background: #FFFFFF;
+  box-shadow: 0px 4px 12px 0px rgba(0, 0, 0, 0.1);
+  border-radius: 10px;
+}
+
+:global(.SideBarDropDown .ant-dropdown-menu) {
+  padding: 8px !important;
+}
+
+:global(.SideBarDropDown .ant-dropdown-menu .ant-dropdown-menu-item) {
+  padding: 10px 8px !important;
+  border-radius: 6px !important;
+}

@@ -1,0 +1,272 @@
+.HelpCenterTokens {
+  background-image: url('/images/invite/icon_bg_token_light.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.HelpCenterTokensDark {
+  background-image: url('/images/invite/icon_bg_token_dark.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.HelpCenterUser {
+  background-image: url('/images/invite/icon_bg_user_light.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+
+}
+
+.HelpCenterUsersDark {
+  background-image: url('/images/invite/icon_bg_user_dark.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.InviteLight {
+  background-image: url('/images/invite/bg_invite_light.png');
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-position: top center;
+}
+
+.InviteDark {
+  background-image: url('/images/invite/bg_invite_dark.png');
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-position: top center;
+}
+
+.InviteV3Bg {
+  background: linear-gradient(180deg, #FF3E39 0%, #FF7B51 100%);
+  border-radius: 30px;
+}
+
+.InviteV3Button {
+  background: linear-gradient(90deg, #FF955C 0%, #FF4556 100%);
+  border-radius: 28px;
+}
+
+.InviteV3GiftBg {
+  background-image: url('/images/invite/icon_gift_bg.png');
+  background-repeat: no-repeat;
+  background-size: 260px 210px;
+  background-position: center center;
+  width: 260px;
+  height: 210px;
+  right: 0px;
+  top: -48px;
+  z-index: 1;
+  user-select: none;
+}
+
+.inviteHeader {
+  background-image: url('/images/invite/bg_invite_header.png');
+  background-repeat: no-repeat;
+  background-size: 100% 60px;
+  background-position: top center;
+  height: 60px;
+}
+
+.InviteRedUser {
+  background-image: url('/images/invite/icon_bg_user.png');
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-position: bottom right;
+}
+
+.InviteRedToken {
+  background-image: url('/images/invite/icon_bg_token.png');
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-position: bottom right;
+}
+
+.shadowHelp {
+  box-shadow: 0px 0px 20px 0px rgba(0, 0, 0, 0.1);
+}
+
+.shadowHelpDark {
+  box-shadow: 0px 0px 20px 1px rgba(255, 255, 255, 0.2);
+}
+
+.shareLightBg {
+  background-image: url('/images/share/icon_share_header_bg_light.png');
+  background-repeat: no-repeat;
+  background-size: 100% 100px;
+  background-position: top center;
+  background-color: #fff;
+}
+
+.shareDarkBg {
+  background-image: url('/images/share/icon_share_header_bg_dark.png');
+  background-repeat: no-repeat;
+  background-size: 100% 100px;
+  background-position: top center;
+  background-color: #22272f;
+}
+
+.shareProjectLightBg {
+  background-image: url('/images/share/icon_share_project_light.png');
+  background-repeat: no-repeat;
+  background-size: 100% 64px;
+  background-position: top center;
+  background-color: #fff;
+}
+
+.shareProjectDarkBg {
+  background-image: url('/images/share/icon_share_project_dark.png');
+  background-repeat: no-repeat;
+  background-size: 100% 64px;
+  background-position: top center;
+  background-color: #22272f;
+}
+
+.triangleRight {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 8px solid #ffe2e2;
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  margin-top: -5px;
+  ;
+}
+
+.UserCenterTokens {
+  background-image: url('/images/usercenter/icon_bg_token_light.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.UserCenterTokensDark {
+  background-image: url('/images/usercenter/icon_bg_token_dark.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.UserCenterUser {
+  background-image: url('/images/usercenter/icon_bg_user_light.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.UserCenterUsersDark {
+  background-image: url('/images/usercenter/icon_bg_user_dark.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.UserCenterMerber {
+  background-image: url('/images/usercenter/icon_bg_merber_light.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.UserCenterMerberDark {
+  background-image: url('/images/usercenter/icon_bg_merber_dark.png');
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: 90px 86px;
+}
+
+.UserCenterHeaderFree {
+  background-image: url('/images/usercenter/icon_bg_free.png');
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% 90px;
+}
+
+.UserCenterHeaderPro {
+  background-image: url('/images/usercenter/icon_bg_pro.png');
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% 90px;
+}
+
+.oldUserReturn {
+  background-image: url('/images/icon_return_bg.png');
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.oldUserReturnLocales {
+  background-image: url('/images/icon_return_locales_bg.png');
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.oldUserReturnClosed {
+  background-image: url('/images/icon_return_closed.png');
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.bgStateLight {
+  background-image: url('/images/taste/bg_taste_light.png');
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% 120px;
+}
+
+.bgStateDark {
+  background-image: url('/images/taste/bg_taste_dark.png');
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% 120px;
+}
+
+.bgMemberLight {
+  background-image: url('/images/taste/bg_member_light.png');
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% 100px;
+}
+
+.bgMemberDark {
+  background-image: url('/images/taste/bg_member_dark.png');
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% 100px;
+}
+
+.bgUnSubscriptsion {
+  background-image: url('/images/locales/icon_subscriptions_bg.png');
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: 100% 90px;
+  box-sizing: border-box;
+  height: 90px;
+  padding: 20px;
+  width: 100%;
+}
+
+.SurveyHeader { 
+  height: 121px;
+  background: url('/images/activity/bg_suyvey.png') no-repeat top center;
+  background-size: 100% 121px;
+}
+
+.RiskHeader { 
+  background: url('/images/risk/icon_modal_risk_light.png') no-repeat top center;
+  background-size: 100% 100px;
+}
+
+.RiskHeaderDark { 
+  background: url('/images/risk/icon_modal_risk_dark.png') no-repeat top center;
+  background-size: 100% 100px;
+}

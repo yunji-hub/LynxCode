@@ -1,0 +1,72 @@
+let enabled = false;
+const originals = new Map();
+const selector = '[data-plugin-component-unique-id]';
+function find(id) { return [...document.querySelectorAll(selector)].find(el => el.getAttribute('data-plugin-component-unique-id') === id); }
+window.addEventListener('message', event => {
+  if (event.source !== parent) return;
+  const { type, data } = event.data || {};
+  if (type === 'START_SELECT') enabled = true;
+  if (type === 'CLOSE_SELECT') enabled = false;
+  if (type === 'INJECT_ELEMENT_CHANGE') {
+    const el = find(data.elementUniqueId);
+    if (!el) return;
+    if (!originals.has(el)) originals.set(el, { html: el.innerHTML, cls: el.className, src: el.getAttribute('src'), style: el.getAttribute('style') });
+    if (data.isDeleted) el.style.display = 'none';
+    else {
+      if (data.newClassName !== undefined) el.setAttribute('class', data.newClassName);
+      if (data.elementText !== undefined && !el.children.length) el.textContent = data.elementText;
+      if (data.src) el.setAttribute('src', data.src);
+      if (data.styles) el.style.cssText = data.styles;
+    }
+  }
+  if (type === 'RESET_ELEMENT_CHANGE') {
+    for (const [el, old] of originals) {
+      el.innerHTML = old.html; el.setAttribute('class', old.cls || '');
+      if (old.src !== null) el.setAttribute('src', old.src);
+      if (old.style === null) el.removeAttribute('style'); else el.setAttribute('style', old.style);
+    }
+    originals.clear();
+  }
+});
+document.addEventListener('click', event => {
+  if (!enabled) return;
+  event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+  const el = event.target.closest(selector);
+  if (!el) return;
+  const attributes = Object.fromEntries([...el.attributes].map(a => [a.name, a.value]));
+  const rect = el.getBoundingClientRect();
+  parent.postMessage({ type: 'SELECTED_ELEMENT', payload: { tagName: el.tagName, className: el.getAttribute('class') || '', attributes }, offset: { left: rect.left, top: rect.top } }, '*');
+}, true);
+// Text is edited in the preview itself; the property panel handles appearance.
+document.addEventListener('dblclick', event => {
+  if (!enabled) return;
+  const el = event.target.closest(selector);
+  if (!el || el.children.length || ['IMG','SVG','INPUT','TEXTAREA'].includes(el.tagName)) return;
+  el.contentEditable = 'true'; el.focus();
+  const finish = () => {
+    el.removeAttribute('contenteditable');
+    const attributes = Object.fromEntries([...el.attributes].map(a => [a.name, a.value]));
+    attributes['data-plugin-tag-content'] = encodeURIComponent(el.textContent);
+    const rect = el.getBoundingClientRect();
+    parent.postMessage({ type:'SELECTED_ELEMENT', payload:{tagName:el.tagName,className:el.className,attributes,isEdit:true},offset:{left:rect.left,top:rect.top}}, '*');
+  };
+  el.addEventListener('blur', finish, {once:true});
+}, true);
+// Also lease standalone preview tabs. Traffic, visibility and user input are not usage tests.
+(() => {
+  if (!__LYNX_LEASES__) return;
+  const clientId = crypto.randomUUID();
+  let sequence = 0;
+  const url = '/__lynx_preview_activity';
+  const payload = release => JSON.stringify({ clientId, sequence: ++sequence, release });
+  const ping = () => { fetch(url, { method: 'POST', body: payload(false), keepalive: true }).catch(() => {}); };
+  const release = () => {
+    const body = payload(true);
+    if (!navigator.sendBeacon?.(url, body)) fetch(url, { method: 'POST', body, keepalive: true }).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', ping);
+  window.addEventListener('pagehide', release);
+  window.addEventListener('pageshow', ping);
+  setInterval(ping, 10000);
+  ping();
+})();

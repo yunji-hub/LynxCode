@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <style>
+      :root {
+        --bg-color: #ffffff;
+        --title-text-color: #000000;
+        --card-bg: #f6f6f7;
+        --card-title-color: #000;
+        --card-description-color: #666;
+      }
+
+      [data-theme='dark'] {
+        --bg-color: #0a0a0a;
+        --title-text-color: #ccc;
+        --card-bg: #1e1e1e;
+        --card-title-color: #ccc;
+        --card-description-color: #999;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        background: var(--bg-color);
+      }
+      .contatiner {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        width: 100vw;
+      }
+      .container-content {
+      }
+      .failed {
+        text-align: center;
+      }
+      .failed img {
+        width: 140px;
+        height: 140px;
+      }
+      .failed-title {
+        color: var(--title-text-color);
+        font-size: 16px;
+        font-weight: bold;
+        margin-top: 10px;
+        text-align: center;
+      }
+      .failed-card-container {
+        max-width: 600px;
+        width: 100%;
+        padding: 0 10px;
+        margin-top: 20px;
+        box-sizing: border-box;
+      }
+      .card-container {
+        padding: 24px;
+        box-sizing: border-box;
+        border-radius: 12px;
+        background-color: var(--card-bg);
+      }
+      .card-container h4 {
+        color: var(--card-title-color);
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: bold;
+        margin-bottom: 10px;
+      }
+      .card-container ul {
+        color: var(--card-description-color);
+        font-size: 14px;
+        line-height: 20px;
+        margin-left: 20px;
+      }
+      .card-container ul li {
+        margin-bottom: 12px;
+      }
+      .card-container ul li:last-child {
+        margin-bottom: 0;
+      }
+    </style>
+  </head>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      document
+        .getElementsByTagName('html')[0]
+        .setAttribute('data-theme', localStorage.getItem('kiwi_theme') || 'light');
+
+      // 监听 storage 变化，实时切换主题
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'kiwi_theme') {
+          document.documentElement.setAttribute('data-theme', e.newValue || 'light');
+        }
+      });
+    });
+  </script>
+  <body>
+    <div class="contatiner">
+      <div class="container-content">
+        <div class="failed"><img src="https://source.example.com/lynx/page_load_failed.png" /></div>
+        <h2 class="failed-title">页面加载失败</h2>
+        <div class="failed-card-container">
+          <div class="card-container">
+            <h4>预览未显示原因可能如下：</h4>
+            <ul>
+              <li>检查左侧对话内容中是否存在没有修复的错误；</li>
+              <li>
+                出于安全考虑，平台生成的后端代码，例如：Python、PHP、Java、Go
+                等，无法在线调试，需要下载源码进行本地调试；
+              </li>
+              <li>
+                无论是WXML、uni-app、Taro 等框架生成的微信小程序都需要下载源码，本地使用微信的开发者工具进行修改、调试。
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

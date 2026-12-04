@@ -1,0 +1,618 @@
+/* Color Tokens Light Theme */
+:root,
+:root[data-theme='light'] {
+  --kiwi-elements-borderColor: theme('colors.alpha.gray.10');
+  --kiwi-elements-borderColorActive: theme('colors.website.600');
+  --kiwi-elements-borderColorFocus: theme('colors.alpha.blue.100');
+  --kiwi-elements-borderHeader: #E7E7E7;
+  --kiwi-elements-headerText: #2563eb;
+
+  --kiwi-elements-bg-depth-1: theme('colors.white');
+  --kiwi-elements-bg-depth-2: theme('colors.gray.50');
+  --kiwi-elements-bg-depth-3: theme('colors.gray.200');
+  --kiwi-elements-bg-depth-4: theme('colors.alpha.gray.5');
+  --kiwi-elements-bg-depth-5: #f5f5f5;
+  --kiwi-elements-bg-depth-6: #000;
+  --kiwi-elements-bg-depth-7: #fff;
+  --kiwi-elements-bg-depth-8: #F8FAFD;
+  --kiwi-elements-bg-depth-9: #ffffff;
+  --kiwi-elements-bg-depth-10: #f4f4f4;
+  --kiwi-elements-bg-depth-11: #f3f3f3;
+  --kiwi-elements-bg-depth-12: #f8f8f8;
+  --kiwi-elements-bg-depth-13: #ffffff;
+  --kiwi-elements-bg-depth-14: #ffffff;
+  --kiwi-elements-bg-depth-15: #ffffff;
+
+
+  --kiwi-elements-textPrimary: theme('colors.gray.950');
+  --kiwi-elements-textSecondary: theme('colors.gray.600');
+  --kiwi-elements-textTertiary: theme('colors.gray.500');
+  --kiwi-elements-textThird: #333;
+
+  --kiwi-elements-code-background: theme('colors.gray.100');
+  --kiwi-elements-code-text: theme('colors.gray.950');
+
+  --kiwi-elements-button-primary-background: theme('colors.alpha.website.10');
+  --kiwi-elements-button-primary-backgroundHover: theme('colors.alpha.website.20');
+  --kiwi-elements-button-primary-text: theme('colors.website.500');
+
+  --kiwi-elements-button-secondary-background: theme('colors.alpha.gray.5');
+  --kiwi-elements-button-secondary-backgroundHover: theme('colors.alpha.gray.10');
+  --kiwi-elements-button-secondary-text: theme('colors.gray.950');
+
+  --kiwi-elements-button-danger-background: theme('colors.alpha.red.10');
+  --kiwi-elements-button-danger-backgroundHover: theme('colors.alpha.red.20');
+  --kiwi-elements-button-danger-text: theme('colors.red.500');
+
+  --kiwi-elements-button-solid-background: theme('colors.alpha.blue.100');
+  --kiwi-elements-button-solid-backgroundHover: theme('colors.alpha.blue.90');
+  --kiwi-elements-button-solid-text: theme('colors.white');
+
+  --kiwi-elements-button-default-background: theme('colors.alpha.website.10');
+  --kiwi-elements-button-default-backgroundHover: theme('colors.alpha.website.20');
+  --kiwi-elements-button-default-text: theme('colors.subBlack');
+
+  --kiwi-elements-button-lynx-primary-cancel: #000;
+  --kiwi-elements-button-lynx-primary-background: #2563eb;
+  --kiwi-elements-button-lynx-primary-backgroundActive: #447BF1;
+  --kiwi-elements-button-lynx-default-background: #E8F0FD;
+  --kiwi-elements-button-lynx-primary-background-trans: #E8F0FD;
+  --kiwi-elements-button-lynx-primary-background-trans-2: #C9DAF2;
+  --kiwi-elements-button-lynx-default-backgroundActive: #D8E7FF;
+  --kiwi-elements-button-lynx-default-text: #2563eb;
+  --kiwi-elements-button-lynx-modal-bg: #ffffff;
+  --kiwi-elements-modal-lynx-modal-border: var(--kiwi-elements-borderColor);
+  --kiwi-elements-modal-lynx-header-background: #ffffff;
+  --kiwi-elements-modal-lynx-header-backgroundActive: #F1F6FF;
+
+  --kiwi-elements-item-contentDefault: theme('colors.alpha.gray.50');
+  --kiwi-elements-item-contentActive: theme('colors.gray.950');
+  --kiwi-elements-item-contentAccent: theme('colors.website.700');
+  --kiwi-elements-item-contentDanger: theme('colors.red.500');
+  --kiwi-elements-item-backgroundDefault: rgba(0, 0, 0, 0);
+  --kiwi-elements-item-backgroundActive: theme('colors.alpha.gray.5');
+  --kiwi-elements-item-backgroundAccent: theme('colors.alpha.website.10');
+  --kiwi-elements-item-backgroundDanger: theme('colors.alpha.red.10');
+
+  --kiwi-elements-loader-background: theme('colors.alpha.gray.10');
+  --kiwi-elements-loader-progress: theme('colors.website.500');
+
+  --kiwi-elements-artifacts-background: theme('colors.white');
+  --kiwi-elements-artifacts-backgroundHover: theme('colors.alpha.gray.2');
+  --kiwi-elements-artifacts-borderColor: var(--kiwi-elements-borderColor);
+  --kiwi-elements-artifacts-inlineCode-background: theme('colors.gray.100');
+  --kiwi-elements-artifacts-inlineCode-text: var(--kiwi-elements-textPrimary);
+
+  --kiwi-elements-actions-background: theme('colors.white');
+  --kiwi-elements-actions-code-background: theme('colors.gray.800');
+
+  --kiwi-elements-messages-background: theme('colors.gray.100');
+  --kiwi-elements-messages-linkColor: theme('colors.website.500');
+  --kiwi-elements-messages-code-background: theme('colors.gray.800');
+  --kiwi-elements-messages-inlineCode-background: theme('colors.gray.200');
+  --kiwi-elements-messages-inlineCode-text: theme('colors.gray.800');
+  --kiwi-elements-messages-error-borderColor: theme('colors.red.500');
+  --kiwi-elements-messages-counter-background: theme('colors.gray.200');
+
+  --kiwi-elements-icon-success: theme('colors.green.500');
+  --kiwi-elements-icon-error: theme('colors.red.500');
+  --kiwi-elements-icon-primary: theme('colors.gray.950');
+  --kiwi-elements-icon-secondary: theme('colors.gray.600');
+  --kiwi-elements-icon-tertiary: theme('colors.gray.500');
+
+  --kiwi-elements-dividerColor: theme('colors.gray.100');
+
+  --kiwi-elements-prompt-background: theme('colors.alpha.white.80');
+
+  --kiwi-elements-sidebar-dropdownShadow: theme('colors.alpha.gray.10');
+  --kiwi-elements-sidebar-buttonBackgroundDefault: theme('colors.alpha.website.10');
+  --kiwi-elements-sidebar-buttonBackgroundHover: theme('colors.alpha.website.20');
+  --kiwi-elements-sidebar-buttonText: theme('colors.website.700');
+
+  --kiwi-elements-preview-addressBar-background: theme('colors.gray.100');
+  --kiwi-elements-preview-addressBar-backgroundHover: theme('colors.alpha.gray.5');
+  --kiwi-elements-preview-addressBar-backgroundActive: theme('colors.white');
+  --kiwi-elements-preview-addressBar-text: var(--kiwi-elements-textSecondary);
+  --kiwi-elements-preview-addressBar-textActive: var(--kiwi-elements-textPrimary);
+
+  --kiwi-elements-terminals-background: theme('colors.white');
+  --kiwi-elements-terminals-buttonBackground: var(--kiwi-elements-bg-depth-4);
+
+  --kiwi-elements-cta-background: theme('colors.gray.100');
+  --kiwi-elements-cta-text: theme('colors.gray.950');
+
+  /* Terminal Colors */
+  --kiwi-terminal-background: var(--kiwi-elements-terminals-background);
+  --kiwi-terminal-foreground: #333333;
+  --kiwi-terminal-selection-background: #00000040;
+  --kiwi-terminal-black: #000000;
+  --kiwi-terminal-red: #cd3131;
+  --kiwi-terminal-green: #00bc00;
+  --kiwi-terminal-yellow: #949800;
+  --kiwi-terminal-blue: #0451a5;
+  --kiwi-terminal-magenta: #bc05bc;
+  --kiwi-terminal-cyan: #0598bc;
+  --kiwi-terminal-white: #555555;
+  --kiwi-terminal-brightBlack: #686868;
+  --kiwi-terminal-brightRed: #cd3131;
+  --kiwi-terminal-brightGreen: #00bc00;
+  --kiwi-terminal-brightYellow: #949800;
+  --kiwi-terminal-brightBlue: #0451a5;
+  --kiwi-terminal-brightMagenta: #bc05bc;
+  --kiwi-terminal-brightCyan: #0598bc;
+  --kiwi-terminal-brightWhite: #a5a5a5;
+
+  --kiwi-elements-pay-background: rgba(255, 255, 255, 0);
+  --kiwi-elements-pay-backgroundActive: #f1f6ff;
+  --kiwi-elements-pay-text: #000000;
+  --kiwi-elements-pay-text-a: #333333;
+  --kiwi-elements-pay-text-b: #999999;
+  --kiwi-elements-pay-text-c: #FF262C;
+  --kiwi-elements-pay-text-c1: #757575;
+  --kiwi-elements-pay-text-c2: #ffffff;
+  --kiwi-elements-pay-price-background: #E8F0FF;
+  --kiwi-elements-pay-price-backgroundActive: #2563EB;
+  --kiwi-elements-pay-border: #EFEFEF;
+  --kiwi-elements-pay-borderActive: #2563EB;
+  --kiwi-elements-pay-method-border: #d4d4d4;
+  --kiwi-elements-pay-method-borderActive: #1972F1;
+
+  --kiwi-elements-generator-process-bg: rgba(0, 159, 66, 0.2);
+  --kiwi-elements-generator-process-text: #009F42;
+  --kiwi-elements-controllor-bg: theme('colors.alpha.website.10');
+
+  --kiwi-elements-helper-bg: #fff;
+  --kiwi-elements-helper-bgHover: #f7f7f7;
+  --kiwi-elements-login-not-bg: #F6F7F8;
+
+  --kiwi-scrollbar-thumb-bg: #f5f5f5;
+
+  --kiwi-text-primary: #2563eb;
+
+  --kiwi-invite-text-2: #333;
+  --kiwi-invite-bg: #f6f7f9;
+  --kiwi-invite-border-color: #e2e5e5;
+  --kiwi-invite-subtitle: #476F89;
+  --kiwi-invite-title: #226DFB;
+
+  --kiwi-pricing-transparent: transparent;
+  --kiwi-pricing-transparent-hover: rgb(239, 246, 255);
+  --kiwi-pricing-header-text: #333;
+  --kiwi-pricing-header-subText: #636E85;
+  --kiwi-pricing-tab-bg: rgba(255, 255, 255, 0.5);
+  --kiwi-pricing-tab-bgActive: #fff;
+  --kiwi-pricing-tab-normal: #000;
+  --kiwi-pricing-tab-active: #226DFB;
+  --kiwi-pricing-tab-activeTwo: #F46706;
+  --kiwi-pricing-bg: #ffffff;
+  --kiwi-pricing-side-bg: #f6f7fe;
+  --kiwi-pricing-side-text: #000;
+  --kiwi-pricing-side-desc: #505A71;
+  --kiwi-pricing-content-1: #33333;
+  --kiwi-pricing-content-2: #AAAAAA;
+  --kiwi-pricing-content-3: #565F78;
+  --kiwi-pricing-normal-border: #DBDBDB;
+  --kiwi-pricing-normal-borderActive: #DBDBDB;
+  --kiwi-pricing-menu-border-active: #FFCEA8;
+  --kiwi-pricing-menu-bg-active: #fffaf7;
+  --kiwi-pricing-menu-text-active: #662900;
+  --kiwi-pricing-pricing-bg: #ffffff;
+  --kiwi-pricing-normal-bg: #f3f4fa;
+  --kiwi-pricing-normal-bg-active: #2663EB;
+  --kiwi-pricing-free-title: #333;
+  --kiwi-pricing-free-desc: #999;
+
+  --kiwi-pricing-interests-border: #EAEBF3;
+  --kiwi-pricing-interests-bg: #fff;
+  --kiwi-pricing-interests-text: #505A71;
+
+  --kiwi-share-header-title: #fff;
+  --kiwi-share-header-subTitle: rgba(255, 255, 255, 0.7);
+  --kiwi-share-title: #000;
+  --kiwi-share-subTitle: #757575;
+  --kiwi-share-link-border: #E2E2E2;
+  --kiwi-share-link-bg: #f7f7f7;
+  --kiwi-share-copy-bg: rgba(37, 99, 235, 0.1);
+  --kiwi-share-copy-text: #2563EB;
+
+  --kiwi-usercenter-token-th: #f3f3f3;
+  --kiwi-usercenter-token-border: #DCDCDC;
+  --kiwi-usercenter-token-border-active: #2663eb;
+  --kiwi-token-redemption-border: #d3d3d3;
+  --kiwi-token-redemption-btn-bg: #fff;
+  --kiwi-token-redemption-btn-border: #DBDBDB;
+  --kiwi-usercenter-self-border: #E9E9E9;
+
+  --kiwi-application-border: #e8e8e8;
+  --kiwi-application-tab-active: #2563EB;
+  --kiwi-application-title: #757575;
+  --kiwi-application-titleActive: #000;
+  --kiwi-application-field-border: #d2d2d2;
+  --kiwi-application-field-borderActive: #2663eb;
+  --kiwi-application-cancel-border: #d5d5d5;
+  --kiwi-application-cancel: transparent;
+  --kiwi-application-upload-border: #ccc;
+  --kiwi-application-upload-extraText: #666;
+  --kiwi-application-upload-text: #2663eb;
+  --kiwi-application-upload-select-bg: transparent;
+  --kiwi-application-upload-select-border: #d2d2d2;
+  --kiwi-application-upload-file-bg: #F8F8FA;
+  --kiwi-application-upload-file-border: #E8E8E8;
+  --kiwi-application-build-download: #2663eb;
+  --kiwi-application-build-downloadHover: #0f55eb;
+
+  --kiwi-case-item-bg: #FAFAFB;
+  --kiwi-case-item-border: #E8E9EC;
+  --kiwi-step-border: #e3e3e3;
+
+  /* 滚动条样式 */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 10px;
+    background: #d5d5d5;
+  }
+
+  ::-webkit-scrollbar-track {
+    border-radius: 0;
+    background-color: #fcfcfc;
+  }
+
+  /* Firefox */
+  * {
+    -moz-scrollbar-width: thin;
+    /* 设置滚动条宽度 */
+    -moz-scrollbar-color: #fcfcfc;
+    /* 设置滚动条颜色 */
+    -ms-scrollbar-width: thin;
+    /* 设置滚动条宽度 */
+    -ms-scrollbar-color: #fcfcfc;
+    /* 设置滚动条颜色 */
+    -o-scrollbar-width: thin;
+    /* 设置滚动条宽度 */
+    -o-scrollbar-color: #fcfcfc;
+    /* 设置滚动条颜色 */
+  }
+
+  /* Internet Explorer */
+  * {
+    -ms-overflow-style: -ms-autohiding-scrollbar;
+    /* 对于 IE10+ */
+  }
+}
+
+/* Color Tokens Dark Theme */
+:root,
+:root[data-theme='dark'] {
+  --kiwi-elements-borderColor: theme('colors.alpha.white.10');
+  --kiwi-elements-borderColorActive: theme('colors.website.500');
+  --kiwi-elements-borderColorFocus: theme('colors.alpha.blue.50');
+  --kiwi-elements-borderHeader: rgba(255, 255, 255, 0.4);
+  --kiwi-elements-headerText: #fff;
+
+  --kiwi-elements-bg-depth-1: theme('colors.gray.950');
+  --kiwi-elements-bg-depth-2: theme('colors.gray.900');
+  --kiwi-elements-bg-depth-3: theme('colors.gray.800');
+  --kiwi-elements-bg-depth-4: theme('colors.alpha.white.5');
+  --kiwi-elements-bg-depth-5: theme('colors.gray.800');
+  --kiwi-elements-bg-depth-6: theme('colors.white');
+  --kiwi-elements-bg-depth-7: #000;
+  --kiwi-elements-bg-depth-8: #21262e;
+  --kiwi-elements-bg-depth-9: #21262e;
+  --kiwi-elements-bg-depth-10: #2c3139;
+  --kiwi-elements-bg-depth-11: #2c3139;
+  --kiwi-elements-bg-depth-12: #2c3139;
+  --kiwi-elements-bg-depth-13: rgba(255, 255, 255, 0);
+  --kiwi-elements-bg-depth-14: #1E2126;
+  --kiwi-elements-bg-depth-15: #23272c;
+
+  --kiwi-elements-textPrimary: theme('colors.white');
+  --kiwi-elements-textSecondary: theme('colors.gray.400');
+  --kiwi-elements-textTertiary: theme('colors.gray.500');
+  --kiwi-elements-textThird: #fff;
+
+  --kiwi-elements-code-background: theme('colors.gray.800');
+  --kiwi-elements-code-text: theme('colors.white');
+
+  --kiwi-elements-button-primary-background: theme('colors.alpha.website.10');
+  --kiwi-elements-button-primary-backgroundHover: theme('colors.alpha.website.20');
+  --kiwi-elements-button-primary-text: theme('colors.website.500');
+
+  --kiwi-elements-button-secondary-background: theme('colors.alpha.white.5');
+  --kiwi-elements-button-secondary-backgroundHover: theme('colors.alpha.white.10');
+  --kiwi-elements-button-secondary-text: theme('colors.white');
+
+  --kiwi-elements-button-danger-background: theme('colors.alpha.red.10');
+  --kiwi-elements-button-danger-backgroundHover: theme('colors.alpha.red.20');
+  --kiwi-elements-button-danger-text: theme('colors.red.500');
+
+  --kiwi-elements-button-solid-background: theme('colors.alpha.blue.100');
+  --kiwi-elements-button-solid-backgroundHover: theme('colors.alpha.blue.90');
+  --kiwi-elements-button-solid-text: theme('colors.white');
+
+  --kiwi-elements-button-default-background: theme('colors.alpha.website.10');
+  --kiwi-elements-button-default-backgroundHover: theme('colors.alpha.website.20');
+  --kiwi-elements-button-default-text: theme('colors.white');
+
+  --kiwi-elements-button-lynx-primary-cancel: #fff;
+  --kiwi-elements-button-lynx-primary-background: #2563eb;
+  --kiwi-elements-button-lynx-primary-backgroundActive: #447BF1;
+  --kiwi-elements-button-lynx-primary-background-trans: rgba(255, 255, 255, 0);
+  --kiwi-elements-button-lynx-primary-background-trans-2: rgba(37, 99, 235, 0.6);
+  --kiwi-elements-button-lynx-default-background: rgba(255, 255, 255, 0.15);
+  --kiwi-elements-button-lynx-default-backgroundActive: rgba(255, 255, 255, 0.35);
+  --kiwi-elements-button-lynx-default-text: #ffffff;
+  --kiwi-elements-button-lynx-modal-bg: #1B1B1B;
+  --kiwi-elements-modal-lynx-modal-border: #3E3E3E;
+  --kiwi-elements-modal-lynx-header-background: #F1F6FF;
+  --kiwi-elements-modal-lynx-header-backgroundActive: #F1F6FF;
+
+  --kiwi-elements-item-contentDefault: theme('colors.alpha.white.50');
+  --kiwi-elements-item-contentActive: theme('colors.white');
+  --kiwi-elements-item-contentAccent: theme('colors.website.500');
+  --kiwi-elements-item-contentDanger: theme('colors.red.500');
+  --kiwi-elements-item-backgroundDefault: rgba(255, 255, 255, 0);
+  --kiwi-elements-item-backgroundActive: theme('colors.alpha.white.10');
+  --kiwi-elements-item-backgroundAccent: theme('colors.alpha.website.10');
+  --kiwi-elements-item-backgroundDanger: theme('colors.alpha.red.10');
+
+  --kiwi-elements-loader-background: theme('colors.alpha.gray.10');
+  --kiwi-elements-loader-progress: theme('colors.website.500');
+
+  --kiwi-elements-artifacts-background: theme('colors.gray.900');
+  --kiwi-elements-artifacts-backgroundHover: theme('colors.alpha.white.5');
+  --kiwi-elements-artifacts-borderColor: var(--kiwi-elements-borderColor);
+  --kiwi-elements-artifacts-inlineCode-background: theme('colors.gray.800');
+  --kiwi-elements-artifacts-inlineCode-text: theme('colors.white');
+
+  --kiwi-elements-actions-background: theme('colors.gray.900');
+  --kiwi-elements-actions-code-background: theme('colors.gray.800');
+
+  --kiwi-elements-messages-background: theme('colors.gray.800');
+  --kiwi-elements-messages-linkColor: theme('colors.website.500');
+  --kiwi-elements-messages-code-background: theme('colors.gray.900');
+  --kiwi-elements-messages-inlineCode-background: theme('colors.gray.700');
+  --kiwi-elements-messages-inlineCode-text: var(--kiwi-elements-textPrimary);
+  --kiwi-elements-messages-error-borderColor: theme('colors.red.500');
+  --kiwi-elements-messages-counter-background: theme('colors.gray.200');
+
+  --kiwi-elements-icon-success: theme('colors.green.400');
+  --kiwi-elements-icon-error: theme('colors.red.400');
+  --kiwi-elements-icon-primary: theme('colors.gray.950');
+  --kiwi-elements-icon-secondary: theme('colors.gray.600');
+  --kiwi-elements-icon-tertiary: theme('colors.gray.500');
+
+  --kiwi-elements-dividerColor: theme('colors.gray.100');
+
+  --kiwi-elements-prompt-background: theme('colors.alpha.gray.80');
+
+  --kiwi-elements-sidebar-dropdownShadow: theme('colors.alpha.gray.30');
+  --kiwi-elements-sidebar-buttonBackgroundDefault: theme('colors.alpha.website.10');
+  --kiwi-elements-sidebar-buttonBackgroundHover: theme('colors.alpha.website.20');
+  --kiwi-elements-sidebar-buttonText: theme('colors.website.500');
+
+  --kiwi-elements-preview-addressBar-background: var(--kiwi-elements-bg-depth-1);
+  --kiwi-elements-preview-addressBar-backgroundHover: theme('colors.alpha.white.5');
+  --kiwi-elements-preview-addressBar-backgroundActive: var(--kiwi-elements-bg-depth-1);
+  --kiwi-elements-preview-addressBar-text: var(--kiwi-elements-textSecondary);
+  --kiwi-elements-preview-addressBar-textActive: var(--kiwi-elements-textPrimary);
+
+  --kiwi-elements-terminals-background: var(--kiwi-elements-bg-depth-1);
+  --kiwi-elements-terminals-buttonBackground: var(--kiwi-elements-bg-depth-3);
+
+  --kiwi-elements-cta-background: theme('colors.alpha.white.10');
+  --kiwi-elements-cta-text: theme('colors.white');
+
+  /* Terminal Colors */
+  --kiwi-terminal-background: var(--kiwi-elements-terminals-background);
+  --kiwi-terminal-foreground: #eff0eb;
+  --kiwi-terminal-selection-background: #97979b33;
+  --kiwi-terminal-black: #000000;
+  --kiwi-terminal-red: #ff5c57;
+  --kiwi-terminal-green: #5af78e;
+  --kiwi-terminal-yellow: #f3f99d;
+  --kiwi-terminal-blue: #57c7ff;
+  --kiwi-terminal-magenta: #ff6ac1;
+  --kiwi-terminal-cyan: #9aedfe;
+  --kiwi-terminal-white: #f1f1f0;
+  --kiwi-terminal-brightBlack: #686868;
+  --kiwi-terminal-brightRed: #ff5c57;
+  --kiwi-terminal-brightGreen: #5af78e;
+  --kiwi-terminal-brightYellow: #f3f99d;
+  --kiwi-terminal-brightBlue: #57c7ff;
+  --kiwi-terminal-brightMagenta: #ff6ac1;
+  --kiwi-terminal-brightCyan: #9aedfe;
+  --kiwi-terminal-brightWhite: #f1f1f0;
+
+  --kiwi-elements-pay-background: rgba(255, 255, 255, 0);
+  --kiwi-elements-pay-backgroundActive: rgba(255, 255, 255, 0);
+  --kiwi-elements-pay-text: #ffffff;
+  --kiwi-elements-pay-text-a: #888888;
+  --kiwi-elements-pay-text-b: #888888;
+  --kiwi-elements-pay-text-c: #ffffff;
+  --kiwi-elements-pay-text-c1: #999999;
+  --kiwi-elements-pay-text-c2: #ffffff;
+  --kiwi-elements-pay-price-background: #393B3E;
+  --kiwi-elements-pay-price-backgroundActive: #393B3E;
+  --kiwi-elements-pay-border: #171717;
+  --kiwi-elements-pay-borderActive: #1488FC;
+  --kiwi-elements-pay-method-border: #171717;
+  --kiwi-elements-pay-method-borderActive: #1972F1;
+
+  --kiwi-elements-generator-process-bg: #224C33;
+  --kiwi-elements-generator-process-text: #14C760;
+  --kiwi-elements-controllor-bg: #262626;
+
+  --kiwi-elements-helper-bg: #1E2126;
+  --kiwi-elements-helper-bgHover: #1e1e1e;
+  --kiwi-elements-login-not-bg: rgba(255, 255, 255, 0.1);
+
+  --kiwi-scrollbar-thumb-bg: #262626;
+
+  --kiwi-text-primary: #2563eb;
+
+  --kiwi-invite-text-2: #666666;
+  --kiwi-invite-bg: #171c23;
+  --kiwi-invite-border-color: #171c23;
+  --kiwi-invite-subtitle: rgba(255, 255, 255, 0.7);
+  --kiwi-invite-title: #30BBFF;
+
+  --kiwi-pricing-transparent: transparent;
+  --kiwi-pricing-transparent-hover: rgba(30, 58, 138, 0.3);
+  --kiwi-pricing-header-text: #FFFFFF;
+  --kiwi-pricing-header-subText: rgba(255, 255, 255, 0.5);
+  --kiwi-pricing-tab-normal: #97A9BC;
+  --kiwi-pricing-tab-active: #ffffff;
+  --kiwi-pricing-tab-bg: #282D36;
+  --kiwi-pricing-tab-bgActive: #1B1E23;
+  --kiwi-pricing-tab-activeTwo: #ffffff;
+  --kiwi-pricing-bg: #1b1e23;
+  --kiwi-pricing-side-bg: #282d36;
+  --kiwi-pricing-side-text: #FFFFFF;
+  --kiwi-pricing-side-desc: rgba(255, 255, 255, 0.5);
+  --kiwi-pricing-content-1: #fff;
+  --kiwi-pricing-content-2: #AAAAAA;
+  --kiwi-pricing-content-3: #B2B5BC;
+  --kiwi-pricing-normal-border: #353B47;
+  --kiwi-pricing-normal-borderActive: #2663EB;
+  --kiwi-pricing-menu-border-active: #FFCEA8;
+  --kiwi-pricing-menu-bg-active: transparent;
+  --kiwi-pricing-menu-text-active: #662900;
+  --kiwi-pricing-normal-bg-active: #2663EB;
+  --kiwi-pricing-pricing-bg: #282d36;
+  --kiwi-pricing-normal-bg: #353b47;
+  --kiwi-pricing-free-title: #fff;
+  --kiwi-pricing-free-desc: #999;
+
+  --kiwi-pricing-interests-border: #494D56;
+  --kiwi-pricing-interests-bg: #282D36;
+  --kiwi-pricing-interests-text: #fff;
+
+  --kiwi-share-header-title: #fff;
+  --kiwi-share-header-subTitle: rgba(255, 255, 255, 0.7);
+  --kiwi-share-title: #fff;
+  --kiwi-share-subTitle: rgba(255, 255, 255, 0.5);
+  --kiwi-share-link-border: #171C23;
+  --kiwi-share-link-bg: #171C23;
+  --kiwi-share-copy-bg: #333942;
+  --kiwi-share-copy-text: #fff;
+
+  --kiwi-usercenter-token-th: #2c3139;
+  --kiwi-usercenter-token-border: #2C3139;
+  --kiwi-usercenter-token-border-active: #2663eb;
+  --kiwi-token-redemption-border: rgba(211, 211, 211, 0.05);
+  --kiwi-token-redemption-btn-bg: #41464F;
+  --kiwi-token-redemption-btn-border: #41464F;
+  --kiwi-usercenter-self-border: #30353d;
+
+  --kiwi-application-border: #373B41;
+  --kiwi-application-tab-active: #FFFFFF;
+  --kiwi-application-title: rgba(255, 255, 255, 0.5);
+  --kiwi-application-titleActive: #fff;
+  --kiwi-application-field-border: #585C63;
+  --kiwi-application-field-borderActive: #2663eb;
+  --kiwi-application-cancel-border: transparent;
+  --kiwi-application-cancel: rgba(255, 255, 255, 0.1);
+  --kiwi-application-upload-border: #585C63;
+  --kiwi-application-upload-extraText: #888;
+  --kiwi-application-upload-text: #fff;
+  --kiwi-application-upload-select-bg: rgba(255, 255, 255, 0.1);
+  --kiwi-application-upload-select-border: transparent;
+  --kiwi-application-upload-file-bg: #393D44;
+  --kiwi-application-upload-file-border: #585C63;
+  --kiwi-application-build-download: #6998FF;
+  --kiwi-application-build-downloadHover: #8aaefc;
+
+  --kiwi-case-item-bg: #2e3136;
+  --kiwi-case-item-border: #2e3136;
+  --kiwi-step-border: #444;
+
+  /* 滚动条样式 */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 10px;
+    background: #6b6b6b;
+  }
+
+  ::-webkit-scrollbar-track {
+    border-radius: 0;
+    background-color: #2B2B2B;
+  }
+
+  /* Firefox */
+  * {
+    -moz-scrollbar-width: thin;
+    /* 设置滚动条宽度 */
+    -moz-scrollbar-color: #2B2B2B;
+    /* 设置滚动条颜色 */
+    -ms-scrollbar-width: thin;
+    /* 设置滚动条宽度 */
+    -ms-scrollbar-color: #2B2B2B;
+    /* 设置滚动条颜色 */
+    -o-scrollbar-width: thin;
+    /* 设置滚动条宽度 */
+    -o-scrollbar-color: #2B2B2B;
+    /* 设置滚动条颜色 */
+  }
+
+  /* Internet Explorer */
+  * {
+    -ms-overflow-style: -ms-autohiding-scrollbar;
+    /* 对于 IE10+ */
+  }
+}
+
+/*
+ * Element Tokens
+ *
+ * Hierarchy: Element Token -> (Element Token | Color Tokens) -> Primitives
+ */
+:root {
+  --header-height: 54px;
+  --chat-max-width: 37rem;
+  --chat-min-width: 550px;
+  --chat-min-width-side: 800px;
+  --workbench-width: min(calc(100% - var(--chat-min-width)), 1536px);
+  --workbench-inner-width: var(--workbench-width);
+  --workbench-left: calc(100% - var(--workbench-width));
+
+  /* Toasts */
+  --toastify-color-progress-success: var(--kiwi-elements-icon-success);
+  --toastify-color-progress-error: var(--kiwi-elements-icon-error);
+
+  /* Terminal */
+  --kiwi-elements-terminal-backgroundColor: var(--kiwi-terminal-background);
+  --kiwi-elements-terminal-textColor: var(--kiwi-terminal-foreground);
+  --kiwi-elements-terminal-cursorColor: var(--kiwi-terminal-foreground);
+  --kiwi-elements-terminal-selection-backgroundColor: var(--kiwi-terminal-selection-background);
+  --kiwi-elements-terminal-color-black: var(--kiwi-terminal-black);
+  --kiwi-elements-terminal-color-red: var(--kiwi-terminal-red);
+  --kiwi-elements-terminal-color-green: var(--kiwi-terminal-green);
+  --kiwi-elements-terminal-color-yellow: var(--kiwi-terminal-yellow);
+  --kiwi-elements-terminal-color-blue: var(--kiwi-terminal-blue);
+  --kiwi-elements-terminal-color-magenta: var(--kiwi-terminal-magenta);
+  --kiwi-elements-terminal-color-cyan: var(--kiwi-terminal-cyan);
+  --kiwi-elements-terminal-color-white: var(--kiwi-terminal-white);
+  --kiwi-elements-terminal-color-brightBlack: var(--kiwi-terminal-brightBlack);
+  --kiwi-elements-terminal-color-brightRed: var(--kiwi-terminal-brightRed);
+  --kiwi-elements-terminal-color-brightGreen: var(--kiwi-terminal-brightGreen);
+  --kiwi-elements-terminal-color-brightYellow: var(--kiwi-terminal-brightYellow);
+  --kiwi-elements-terminal-color-brightBlue: var(--kiwi-terminal-brightBlue);
+  --kiwi-elements-terminal-color-brightMagenta: var(--kiwi-terminal-brightMagenta);
+  --kiwi-elements-terminal-color-brightCyan: var(--kiwi-terminal-brightCyan);
+  --kiwi-elements-terminal-color-brightWhite: var(--kiwi-terminal-brightWhite);
+
+  --kiwi-pricing-senior-color: #fb923c;
+  --kiwi-pricing-senior-colorActive: #f97316;
+}
+
+html {
+  font-size: 14px;
+}

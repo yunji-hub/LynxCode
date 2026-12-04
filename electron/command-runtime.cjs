@@ -1,0 +1,50 @@
+const { spawn } = require('node:child_process');
+
+function runStreamingCommand(command, cwd, send, options = {}) {
+  const install = /(?:^|&&\s*)(?:npm|pnpm|yarn|bun)\s+(?:install|ci|add|i)(?:\s|$)/.test(command);
+  const started = Date.now();
+  let lastOutput = started;
+  let ended = false;
+  send({ status: 'data', data: `[exec] Running: ${command}\n` });
+  let heartbeat;
+  const startHeartbeat = () => {
+    if (!install || ended) return;
+    heartbeat = setInterval(() => {
+      if (Date.now() - lastOutput >= (options.heartbeatMs || 10000)) {
+        send({ status: 'data', data: `[npm install] Waiting for dependency installation (${Math.round((Date.now() - started) / 1000)}s)...\n` });
+      }
+    }, options.heartbeatMs || 10000);
+    heartbeat.unref();
+  };
+  const finish = event => {
+    if (ended) return;
+    ended = true;
+    clearInterval(heartbeat);
+    send(event);
+  };
+  let child;
+  try {
+    child = (options.spawn || spawn)(command, [], {
+      cwd, shell: true, windowsHide: true,
+      env: { ...(options.env || process.env), CI: '1', ...(install ? {
+        npm_config_loglevel: 'http', npm_config_audit: 'false', npm_config_fund: 'false',
+        npm_config_prefer_offline: 'false', npm_config_prefer_online: 'true',
+      } : {}) },
+    });
+  } catch (error) {
+    finish({ status: 'error', data: String(error.message || error) });
+    return null;
+  }
+  const forward = data => {
+    lastOutput = Date.now();
+    send({ status: 'data', data: data.toString() });
+  };
+  child.stdout.on('data', forward);
+  child.stderr.on('data', forward);
+  child.once('spawn', startHeartbeat);
+  child.once('error', error => finish({ status: 'error', data: String(error.message || error) }));
+  child.once('close', code => finish({ status: 'END', code: typeof code === 'number' ? code : 1 }));
+  return child;
+}
+
+module.exports = { runStreamingCommand };

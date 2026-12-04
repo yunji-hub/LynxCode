@@ -1,0 +1,130 @@
+.BaseChat {
+  &[data-chat-visible='false'] {
+    --workbench-inner-width: 100%;
+    --workbench-left: 0;
+
+    .Chat {
+      --at-apply: kiwi-ease-cubic-bezier;
+      transition-property: transform, opacity;
+      transition-duration: 0.3s;
+      will-change: transform, opacity;
+      transform: translateX(-50%);
+      opacity: 0;
+    }
+  }
+}
+
+.MessageChatContainer {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  -ms-overflow-style: none;
+
+  &:hover {
+    scrollbar-color: var(--kiwi-scrollbar-thumb-bg) transparent;
+  }
+}
+
+.Chat {
+  opacity: 1;
+}
+
+.PromptEffectContainer {
+  --prompt-container-offset: 50px;
+  --prompt-line-stroke-width: 1px;
+  position: absolute;
+  pointer-events: none;
+  inset: calc(var(--prompt-container-offset) / -2);
+  width: calc(100% + var(--prompt-container-offset));
+  height: calc(100% + var(--prompt-container-offset));
+}
+
+.PromptEffectLine {
+  width: calc(100% - var(--prompt-container-offset) + var(--prompt-line-stroke-width));
+  height: calc(100% - var(--prompt-container-offset) + var(--prompt-line-stroke-width));
+  x: calc(var(--prompt-container-offset) / 2 - var(--prompt-line-stroke-width) / 2);
+  y: calc(var(--prompt-container-offset) / 2 - var(--prompt-line-stroke-width) / 2);
+  rx: calc(8px - var(--prompt-line-stroke-width));
+  fill: transparent;
+  stroke-width: var(--prompt-line-stroke-width);
+  stroke: url(#line-gradient);
+  stroke-dasharray: 35px 65px;
+  stroke-dashoffset: 10;
+}
+
+.PromptShine {
+  fill: url(#shine-gradient);
+  mix-blend-mode: overlay;
+}
+
+// .PromptEffectContainer {
+//   --prompt-container-offset: 50px;
+//   --prompt-line-stroke-width: 1px;
+//   position: absolute;
+//   pointer-events: none;
+//   inset: calc(var(--prompt-container-offset) / -2);
+//   width: calc(100% + var(--prompt-container-offset));
+//   height: calc(100% + var(--prompt-container-offset));
+// }
+
+// .PromptEffectLine {
+//   width: calc(100% - var(--prompt-container-offset) + var(--prompt-line-stroke-width));
+//   height: calc(100% - var(--prompt-container-offset) + var(--prompt-line-stroke-width));
+//   x: calc(var(--prompt-container-offset) / 2 - var(--prompt-line-stroke-width) / 2);
+//   y: calc(var(--prompt-container-offset) / 2 - var(--prompt-line-stroke-width) / 2);
+//   rx: calc(8px - var(--prompt-line-stroke-width));
+//   fill: none;
+//   stroke: url(#border-gradient);
+//   stroke-width: var(--prompt-line-stroke-width);
+//   /* 去除 dash/shine */
+// }
+// .PromptShine {
+//   fill: url(#shine-gradient);
+//   mix-blend-mode: overlay;
+// }
+
+// .PromptEffectContainer {
+//   --prompt-container-offset: 50px;
+//   --prompt-line-stroke-width: 1px;
+//   position: absolute;
+//   pointer-events: none;
+//   inset: calc(var(--prompt-container-offset) / -2);
+//   width: calc(100% + var(--prompt-container-offset));
+//   height: calc(100% + var(--prompt-container-offset));
+//   z-index: 0;
+// }
+
+// .PromptEffectLine {
+//   width: calc(100% - var(--prompt-container-offset) + var(--prompt-line-stroke-width));
+//   height: calc(100% - var(--prompt-container-offset) + var(--prompt-line-stroke-width));
+//   x: calc(var(--prompt-container-offset) / 2 - var(--prompt-line-stroke-width) / 2);
+//   y: calc(var(--prompt-container-offset) / 2 - var(--prompt-line-stroke-width) / 2);
+//   rx: calc(8px - var(--prompt-line-stroke-width));
+//   fill: none;
+//   stroke-width: var(--prompt-line-stroke-width);
+//   stroke: url(#line-gradient);
+//   transition: filter 0.3s ease;
+// }
+
+// .group:hover .PromptEffectLine,
+// .group:focus-within .PromptEffectLine {
+//   filter: url(#glow);
+// }
+
+.textareaGradient {
+  // border-image: linear-gradient(134deg, rgba(82, 136, 255, 1), rgba(218, 218, 220, 1)) 1 1;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--kiwi-elements-bg-depth-1), var(--kiwi-elements-bg-depth-1)) padding-box,
+    /* 内容背景 */
+    linear-gradient(134deg, rgba(82, 136, 255, 1), rgba(218, 218, 220, 1)) border-box;
+}
+
+.textareaGradientBlack {
+  // border-image: linear-gradient(134deg, rgba(82, 136, 255, 1), rgba(218, 218, 220, 1)) 1 1;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--kiwi-elements-bg-depth-1), var(--kiwi-elements-bg-depth-1)) padding-box,
+    /* 内容背景 */
+    linear-gradient(90deg, rgba(82, 136, 255, 1), rgba(76, 190, 235, 1), rgba(65, 65, 65, 1), rgba(65, 65, 65, 1)) border-box;
+}

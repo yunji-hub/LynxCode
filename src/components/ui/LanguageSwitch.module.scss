@@ -1,0 +1,36 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--kiwi-elements-textSecondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+
+  &:hover {
+    background: var(--kiwi-elements-item-backgroundActive);
+    color: var(--kiwi-elements-textPrimary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #547bff;
+    outline-offset: 2px;
+  }
+}
+
+.code {
+  min-width: 19px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger { transition: none; }
+}

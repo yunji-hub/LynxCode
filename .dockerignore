@@ -1,0 +1,13 @@
+.git
+.release
+node_modules
+dist
+dist-ssr
+coverage
+*.log
+**/__pycache__
+.codex
+.agents
+.aws
+.env.local
+*.private

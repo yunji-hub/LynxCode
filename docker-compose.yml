@@ -1,0 +1,22 @@
+services:
+  # 前端服务（nginx 托管构建产物，纯前端）
+  web:
+    build: .
+    container_name: ai-website-web
+    ports:
+      - "8081:80"
+    restart: unless-stopped
+
+  # 本地 npm 执行服务（终端命令执行，替代云端后端 exe_npm）
+  exec-service:
+    build: ./exec-service
+    container_name: ai-website-exec
+    ports:
+      - "3001:3001"
+      - "5173-5182:5173-5182"
+    volumes:
+      - exec-projects:/tmp/kiwi-exec
+    restart: unless-stopped
+
+volumes:
+  exec-projects:

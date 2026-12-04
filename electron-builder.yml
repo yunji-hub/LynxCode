@@ -1,0 +1,54 @@
+appId: com.lynxcode.websitebuilder
+productName: LynxCode
+electronVersion: 33.4.11
+electronDist: .release/windows-tools/node_modules/electron/dist
+asar: true
+directories:
+  buildResources: electron/build
+  app: .release/windows-app
+  output: .release/windows
+npmRebuild: false
+files:
+  - dist/**/*
+  - electron/main.cjs
+  - electron/preload.cjs
+  - electron/preview-command.cjs
+  - electron/command-runtime.cjs
+  - electron/build/icon.ico
+  - package.json
+  - LICENSE
+  - build-info.json
+extraResources:
+  - from: .release/windows-editor
+    to: editor
+    filter:
+      - "**/*"
+  - from: .release/windows-editor/node_modules
+    to: editor/node_modules
+    filter:
+      - "**/*"
+  - from: electron/build/icon.ico
+    to: app-icon.ico
+  - from: .release/windows-downloads/node-v22.17.1-win-x64
+    to: runtime
+    filter:
+      - "**/*"
+  - from: .release/windows-downloads/node-v22.17.1-win-x64/node_modules
+    to: runtime/node_modules
+    filter:
+      - "**/*"
+win:
+  icon: electron/build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+artifactName: LynxCode-windows-${arch}-setup-${version}.${ext}

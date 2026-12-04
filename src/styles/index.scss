@@ -1,0 +1,125 @@
+@use 'variables.scss';
+@use 'z-index.scss';
+@use 'animations.scss';
+@use 'components/terminal.scss';
+@use 'components/resize-handle.scss';
+@use 'components/code.scss';
+@use 'components/editor.scss';
+@use 'components/toast.scss';
+
+html,
+body {
+  height: 100%;
+  width: 100%;
+}
+
+:root {
+  --gradient-opacity: 0.8;
+  --primary-color: rgba(158, 117, 240, var(--gradient-opacity));
+  --secondary-color: rgba(138, 43, 226, var(--gradient-opacity));
+  --accent-color: rgba(128, 59, 239, var(--gradient-opacity));
+  // --primary-color: rgba(147, 112, 219, var(--gradient-opacity));
+  // --secondary-color: rgba(138, 43, 226, var(--gradient-opacity));
+  // --accent-color: rgba(180, 170, 220, var(--gradient-opacity));
+}
+
+/* 隐藏 Chrome、Safari、Edge 中的 number spinner */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* 隐藏 Firefox 中的 number spinner */
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+.form-color-picker-wrapper {
+  height: 24px !important;
+  .ant-color-picker-clear {
+    width: 20px !important;
+    height: 20px !important;
+  }
+  .ant-color-picker-color-block {
+    border-radius: 50% !important;
+    width: 12px !important;
+    height: 12px !important;
+  }
+  .ant-color-picker-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    height: 24px !important;
+    min-height: 32px !important;
+    border-color: #ebecf0 !important;
+    width: 100%;
+    background: transparent;
+    border: none !important;
+    padding: 0 !important;
+  }
+  .ant-color-picker-trigger.ant-color-picker-trigger-active {
+    box-shadow: none;
+  }
+}
+
+.PopoverRootClass {
+  background: var(--kiwi-elements-bg-depth-6);
+  color: var(kiwi-elements-background-depth-7);
+  border-radius: 6px;
+  max-width: 180px;
+  z-ndex: 1200;
+
+  .ant-popover-arrow:before {
+    background: var(--kiwi-elements-bg-depth-6);
+  }
+  .ant-popover-inner {
+    background-color: transparent !important;
+  }
+}
+
+.applicationPopover {
+  background: #2563EB;
+  color: #fff;
+  border-radius: 6px;
+  min-width: 200px;
+  z-index: 1200;
+
+  .ant-popover-arrow:before {
+    background: #2563EB;
+  }
+  .ant-popover-inner {
+    background-color: transparent !important;
+    color: #fff;
+  }
+  .ant-popover-inner-content {
+    color: #fff;
+  }
+}
+
+.applicationPopoverError {
+  background: #ff0000;
+  color: #fff;
+  border-radius: 6px;
+  min-width: 200px;
+  z-index: 1200;
+
+  .ant-popover-arrow:before {
+    background: #ff0000;
+  }
+  .ant-popover-inner {
+    background-color: transparent !important;
+    color: #fff;
+  }
+  .ant-popover-inner-content {
+    color: #fff;
+  }
+}
+
+.ant-image-preview-operations-wrapper  {
+  @apply w-screen! h-screen! left-0 top-0;
+  z-index: 1300 !important;
+}
+
+html[data-theme='dark'] { color-scheme: dark; }
+html[data-theme='light'] { color-scheme: light; }
