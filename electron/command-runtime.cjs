@@ -28,7 +28,6 @@ function runStreamingCommand(command, cwd, send, options = {}) {
       cwd, shell: true, windowsHide: true,
       env: { ...(options.env || process.env), CI: '1', ...(install ? {
         npm_config_loglevel: 'http', npm_config_audit: 'false', npm_config_fund: 'false',
-        npm_config_prefer_offline: 'false', npm_config_prefer_online: 'true',
       } : {}) },
     });
   } catch (error) {

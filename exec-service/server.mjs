@@ -304,7 +304,7 @@ const server = http.createServer(async (req, res) => {
       windowsHide: true,
       cwd: runDir,
       shell: true,
-      env: { ...process.env, CI: '1', ...(start ? { LYNX_PREVIEW_PORT: String(port) } : {}), ...(install ? { npm_config_loglevel: 'http', npm_config_audit: 'false', npm_config_fund: 'false', npm_config_prefer_offline: 'false', npm_config_prefer_online: 'true' } : {}) },
+      env: { ...process.env, CI: '1', ...(start ? { LYNX_PREVIEW_PORT: String(port) } : {}), ...(install ? { npm_config_loglevel: 'http', npm_config_audit: 'false', npm_config_fund: 'false' } : {}) },
     });
 
     if (!jobs.has(projectDir)) jobs.set(projectDir, new Set());

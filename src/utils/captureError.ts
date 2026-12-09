@@ -18,12 +18,11 @@ const keywords = [
 export const regexCaptureError = new RegExp(`(?:^|[^a-zA-Z0-9_-]|[a-z])(${keywords.join('|')})(?![a-z])`, 'i');
 
 export const isIgnoredError = (line: string) => {
+  // npm prints failed attempts while it is still retrying. These are progress,
+  // not a failed command; final `npm error` / `npm ERR!` diagnostics stay visible.
+  if (/^\s*npm\s+http\s+fetch\b.*\battempt\s+\d+\s+failed\s+with\s+(?:ECONNRESET|ETIMEDOUT|ERR_SOCKET_TIMEOUT|EAI_AGAIN|ECONNREFUSED|ENETUNREACH)\b/i.test(line)) return true;
   return (
-    ((line.includes('ERR_SOCKET_TIMEOUT') ||
-      line.includes('ERR_PNPM_META_FETCH_FAIL') ||
-      line.includes('Socket timeout') ||
-      line.includes('Will retry in')) &&
-      line.includes('https://registry.npmjs.org')) ||
+    (line.includes('Will retry in') && /https?:\/\//.test(line)) ||
     line.includes('Directory alembic already exists and is not empty') ||
     line.includes('Error loading image') ||
     line.includes('Error loading background-image')

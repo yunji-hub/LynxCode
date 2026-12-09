@@ -21,6 +21,8 @@ function fixture() {
 test('desktop npm streams stdout and stderr with browser-equivalent installation logs', () => {
   const f = fixture(); f.start();
   assert.equal(f.options.env.npm_config_loglevel, 'http');
+  assert.equal(f.options.env.npm_config_prefer_online, undefined);
+  assert.equal(f.options.env.npm_config_prefer_offline, undefined);
   assert.equal(f.options.env.PATH, 'bundled-node');
   assert.equal(f.options.windowsHide, true);
   f.child.stdout.emit('data', Buffer.from('added packages\n'));
