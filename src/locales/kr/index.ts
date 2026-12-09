@@ -538,6 +538,12 @@ export default {
     },
   },
   problems: {
+    verified: '빌드 검증 통과',
+    verifying: '변경 검증 중',
+    verificationFailed: '수정 검증 실패',
+    repairRecord: '이전 수정 기록',
+    noProgress: '같은 오류가 남아 있어 자동 재시도를 중지했습니다. 최신 오류를 확인하세요.',
+
     title: '잠재적 문제 감지',
     processTitle: '문제 해결 시도 중',
     fixTitle: '문제 해결 완료',

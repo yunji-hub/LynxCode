@@ -565,6 +565,12 @@ export default {
     },
   },
   problems: {
+    verified: 'Build verification passed',
+    verifying: 'Verifying changes',
+    verificationFailed: 'Repair verification failed',
+    repairRecord: 'Previous repair request',
+    noProgress: 'The same errors remain. Automatic retries are paused; inspect the latest diagnostics before retrying.',
+
     title: 'Issues detected',
     processTitle: 'Fixing...',
     fixTitle: 'Fixed',

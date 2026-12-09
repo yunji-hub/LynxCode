@@ -138,7 +138,8 @@ export const Workbench = memo(({ chatStarted, isStreaming }: WorkspaceProps) => 
   const injectElementAttrs: any = useStore(newEditorElements); // 注入元素的属性
   const isAppleted = useStore(isApplet); // 是否需要生成小程序
 
-  const readonlyAction = useStore(workbenchStore.readonlyAction); // 是否在进行file action 操作
+  const repairActive = useStore(workbenchStore.fixProblems);
+  const readonlyAction = useStore(workbenchStore.readonlyAction) || repairActive; // 是否在进行file action 操作
 
   const managerNum = useStore(isManage); // 后台类型
   const dockerLogsVisible = useStore(isShowDockerLogs); // 心跳成功 是否显示docker日志

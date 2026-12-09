@@ -1,3 +1,4 @@
+import { validateRepair } from '~/utils/repairValidation';
 import { atom, map, type MapStore, type ReadableAtom, type WritableAtom } from 'nanostores';
 import type { EditorDocument, ScrollPosition } from '~/components/editor/codemirror/CodeMirrorEditor';
 import { ActionRunner } from '~/lib/runtime/action-runner';
@@ -58,6 +59,7 @@ export class WorkbenchStore {
   #npmInstallCount: WritableAtom<number> = atom(0); // 记录npm install的次数
   #npmBuildCount: WritableAtom<number> = atom(0); // 记录npm build的次数
   endingStreaming: WritableAtom<boolean> = atom(false); // 是否结束了流式输出
+  repairResult = atom<{messageId: string; status: 'verifying' | 'passed' | 'failed'} | null>(null);
   #fixProblems: WritableAtom<boolean> = atom(false); // 是否需要修复问题
   runEditAction: WritableAtom<boolean> = atom(false); // TODO delete 是否正在运行edit action
   readonlyAction: WritableAtom<boolean> = atom(false); // action的执行状态
@@ -244,6 +246,8 @@ export class WorkbenchStore {
    * 并把工作台切换到代码视图后打开，保证新建项目看到的是新目录内容。
    */
   enterNewProject() {
+    this.setFixProblems(false);
+    this.repairResult.set(null);
     this.#filesStore.reset();
     this.#editorStore.reset();
     this.#previewsStore.reset();
@@ -287,8 +291,8 @@ export class WorkbenchStore {
     this.#terminalStore.onTerminalResize(cols, rows);
   }
 
-  updateTerminalContent(content: string) {
-    this.#terminalStore.setKiwiTerminalContent(content);
+  updateTerminalContent(content: string, round?: number) {
+    this.#terminalStore.setKiwiTerminalContent(content, round);
     ``;
   }
 
@@ -472,6 +476,63 @@ export class WorkbenchStore {
   async saveAllFiles() {
     for (const filePath of this.unsavedFiles.get()) {
       await this.saveFile(filePath);
+    }
+  }
+
+  async waitForActions() {
+    let queue: Promise<void>;
+    do { queue = this.#globalExecutionQueue; await queue; } while (queue !== this.#globalExecutionQueue);
+  }
+
+  beginDiagnosticRound() { return this.#terminalStore.beginDiagnosticRound(); }
+
+  async verifyRepair(messageId: string, project: string, artifactMessageId: string, expectedFiles: Record<string, string>) {
+    this.repairResult.set({messageId, status: 'verifying'});
+    const currentFiles = () => Object.fromEntries(Object.entries(this.files.get())
+      .filter(([path, file]) => file?.type === 'file' && !file.isBinary && !/\/(node_modules|dist|\.git)\//.test(path))
+      .map(([path, file]) => [path.replace(/^\/home\/project\//, ''), (file as any).content]));
+    try {
+      await validateRepair({
+        waitForWrites: async () => {
+          for (let attempt = 0; ; attempt++) {
+            await this.waitForActions();
+            if (this.siteUUID !== project || !this.fixProblems.get()) throw new Error('Repair cancelled.');
+            const actions = Object.values(this.artifacts.get()[artifactMessageId]?.runner.actions.get() || {});
+            if (actions.some((action: any) => action.type === 'file' && action.status === 'failed')) throw new Error('A repair file write failed.');
+            const files = currentFiles();
+            if (Object.entries(expectedFiles).every(([path, content]) => files[path] === content) &&
+                !actions.some((action: any) => action.type === 'file' && ['pending', 'running'].includes(action.status))) break;
+            if (attempt >= 100) throw new Error('Repair file writes did not complete.');
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+        },
+        isCurrent: () => this.siteUUID === project && this.fixProblems.get(),
+        save: async () => {
+          await this.saveAllFiles();
+          if (isElectron && electronAPI) {
+            for (const [path, content] of Object.entries(currentFiles())) await electronAPI.writeFile(project, path, content);
+          }
+        },
+        files: currentFiles,
+        execute: async (command) => {
+          await this.kiwiTerminal.ready();
+          return this.kiwiTerminal.executeCommand(command, this.#previewsStore, 'repair-validation', 'repair-validation');
+        },
+      });
+      const pkg = JSON.parse(currentFiles()['package.json'] || '{}');
+      const startScript = ['dev', 'start'].find((name) => typeof pkg.scripts?.[name] === 'string');
+      if (startScript && this.siteUUID === project && this.fixProblems.get()) {
+        const result = await this.kiwiTerminal.executeCommand(`npm run ${startScript}`, this.#previewsStore, 'repair-validation', 'start');
+        if (!result || result.exitCode !== 0) throw new Error(result?.output || 'Preview restart failed.');
+      }
+      if (this.siteUUID === project && this.fixProblems.get()) {
+        this.updateErrorShellArr([]);
+        this.updateBuildError(false);
+        this.repairResult.set({messageId, status: 'passed'});
+      }
+    } catch (error) {
+      if (this.siteUUID === project) this.repairResult.set({messageId, status: 'failed'});
+      throw error;
     }
   }
 

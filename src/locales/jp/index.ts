@@ -538,6 +538,12 @@ export default {
     },
   },
   problems: {
+    verified: 'ビルド検証に成功',
+    verifying: '変更を検証中',
+    verificationFailed: '修正の検証に失敗',
+    repairRecord: '過去の修正記録',
+    noProgress: '同じエラーが残っています。自動再試行を停止しました。最新のエラーを確認してください。',
+
     title: '潜在的な問題が検出されました',
     processTitle: 'この問題を解決しようとしています',
     fixTitle: 'この問題を解決しました',

@@ -365,7 +365,7 @@ export const ChatImpl = memo(
     const sendMessage = async (_event: React.UIEvent, messageInput?: string, isCreate?: boolean, imgs?: any) => {
       const imgsData = referenceImages(imgs || imageDataList || []);
       const _input = messageInput || input || (imgsData.length ? t('chat.generateFromReference') : '');
-      if (_input.length === 0 || isLoading) {
+      if (_input.length === 0 || isLoading || workbenchStore.fixProblems.get()) {
         return;
       }
 
@@ -523,7 +523,7 @@ export const ChatImpl = memo(
         },
         /** iframe 错误 */
         iframe_runtime_error: ({ error }) => {
-          if (error?.stack) {
+          if (error?.stack && !workbenchStore.fixProblems.get()) {
             const tempBuildError = [...workbenchStore.errorShellArr.get()];
             tempBuildError[1] = {
               title: error.message,
@@ -531,12 +531,12 @@ export const ChatImpl = memo(
             };
             workbenchStore.updateErrorShellArr(tempBuildError);
             workbenchStore.updateBuildError(true);
-            workbenchStore.setFixProblems(false);
+
           }
         },
         /** iframe console 错误 */
         iframe_runtime_console_error: ({ error }) => {
-          if (error?.stack) {
+          if (error?.stack && !workbenchStore.fixProblems.get()) {
             const tempBuildError = [...workbenchStore.errorShellArr.get()];
             tempBuildError[1] = {
               title: error.message,
@@ -544,7 +544,7 @@ export const ChatImpl = memo(
             };
             workbenchStore.updateErrorShellArr(tempBuildError);
             workbenchStore.updateBuildError(true);
-            workbenchStore.setFixProblems(false);
+
           }
         },
 

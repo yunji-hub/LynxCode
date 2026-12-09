@@ -2,11 +2,18 @@ import { atom, type WritableAtom } from 'nanostores';
 import type { ITerminal } from '~/types/terminal';
 import { newKiwiShellProcess, newShellProcess } from '~/utils/shell';
 import { coloredText } from '~/utils/terminal';
-import { workbenchStore } from './workbench';
 
 import { isIgnoredError, regexCaptureError } from '~/utils/captureError';
 
 export class TerminalStore {
+  #diagnosticRound = 0;
+  beginDiagnosticRound() {
+    this.#diagnosticRound++;
+    this.#errorShellArr.set([]);
+    this.#buildError.set(false);
+    return this.#diagnosticRound;
+  }
+
   #terminals: Array<{ terminal: ITerminal }> = [];
   #kiwiTerminal = newKiwiShellProcess();
 
@@ -79,7 +86,9 @@ export class TerminalStore {
   }
 
   // 保存终端内容
-  setKiwiTerminalContent(content: string) {
+  setKiwiTerminalContent(content: string, round?: number) {
+    if (round !== undefined && round !== this.#diagnosticRound) return;
+    if (!content) this.beginDiagnosticRound();
     this.#buildError.set(false);
     let errorLine = '';
     let foundError = false;
@@ -101,7 +110,7 @@ export class TerminalStore {
       };
       this.#errorShellArr.set(errBuild);
       this.#buildError.set(true);
-      workbenchStore.setFixProblems(false);
+
     } else {
       const errBuild = this.#errorShellArr.get().filter((item) => item && item.title);
       this.#errorShellArr.set(errBuild);

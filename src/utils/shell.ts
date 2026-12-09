@@ -147,7 +147,7 @@ export class KiwiShell {
     if (command.includes('run dev') && isBackendChatLength.get() > 2 && (!workbenchStore.chatAppended.get() && workbenchStore.lastChatId.get() === runLastMessagetId) && isManage.get() > 1) {
       intercept_bool = false;
     }
-    if (intercept_bool && isElectron && runLastMessagetId !== 'history-restart') {
+    if (intercept_bool && isElectron && !['history-restart', 'repair-validation'].includes(runLastMessagetId)) {
       if (workbenchStore.readonlyAction.get() && isManage.get() <= 1) {
         workbenchStore.readonlyAction.set(false);
       }
@@ -192,6 +192,8 @@ export class KiwiShell {
       workbenchStore.readonlyAction.set(false);
     }
 
+    const diagnosticRound = workbenchStore.beginDiagnosticRound();
+
     if (command) {
       let data: any = {
         site_uuid: workbenchStore.siteUUID,
@@ -199,7 +201,9 @@ export class KiwiShell {
       let commandType: null | number = null;
       let commandStr: string = '';
       let request_type: string = '';
-      if (command.includes('npm')) {
+      if (actionType === 'repair-validation') {
+        commandType = 1; commandStr = command; request_type = 'exe_npm';
+      } else if (command.includes('npm')) {
         if (command.includes('npm install')) {
           commandType = 1;
           commandStr = command;
@@ -341,13 +345,16 @@ export class KiwiShell {
                     return;
                   }
                   // 同步终端输出到 store，让错误行识别 / 自动修复也能拿到内容
+                  const exitCode = typeof parsed.code === 'number' ? parsed.code : actionType === 'repair-validation' ? 1 : 0;
+                  if (actionType === 'repair-validation' && exitCode !== 0) {
+                    terminalBuffer += `\n[execution error] Verification exited with code ${exitCode}: ${command}\n`;
+                  }
                   if (terminalBuffer) {
-                    workbenchStore.updateTerminalContent(terminalBuffer);
+                    workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
                   }
                   if (isManage.get() < 2) {
                     this.terminal?.write('\n$ ');
                   }
-                  const exitCode = typeof parsed.code === 'number' ? parsed.code : 0;
                   finish({ output: terminalBuffer, exitCode, streamEnded: true });
                 }
               });
@@ -402,14 +409,14 @@ export class KiwiShell {
             const finish = (exitCode: number) => {
               if (settled) return;
               settled = true;
-              workbenchStore.updateTerminalContent(output);
+              workbenchStore.updateTerminalContent(output, diagnosticRound);
               resolve({ output, exitCode, streamEnded: true });
             };
             let syncTimer: ReturnType<typeof setTimeout> | undefined;
             const syncOutput = () => {
               clearTimeout(syncTimer);
               syncTimer = undefined;
-              workbenchStore.updateTerminalContent(output.replace(/\x1b\[[0-9;]*m/g, ''));
+              workbenchStore.updateTerminalContent(output.replace(/\x1b\[[0-9;]*m/g, ''), diagnosticRound);
             };
             const write = (text: string) => {
               output = (output + text).slice(-200000);

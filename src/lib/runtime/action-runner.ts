@@ -517,9 +517,7 @@ export class ActionRunner {
       if (!isStreaming && isElectron && electronAPI) {
         const relPath = String(action.filePath || '').replace(WORK_DIR, '').replace(/^\/+/, '');
         if (relPath) {
-          electronAPI
-            .writeFile(workbenchStore.siteUUID || '', relPath, String(action.content ?? ''))
-            .catch((err) => logger.error('write file to disk failed', err));
+          await electronAPI.writeFile(workbenchStore.siteUUID || '', relPath, String(action.content ?? ''));
         }
       }
     } catch (error) {

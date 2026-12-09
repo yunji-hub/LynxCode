@@ -539,6 +539,12 @@ export default {
     },
   },
   problems: {
+    verified: '构建验证通过',
+    verifying: '正在验证修改',
+    verificationFailed: '修复未通过验证',
+    repairRecord: '历史修复记录',
+    noProgress: '相同错误仍存在，已暂停自动重试。请检查最新错误后再修复。',
+
     title: '检测到潜在问题',
     processTitle: '正在尝试解决该问题',
     fixTitle: '已解决该问题',

@@ -1,3 +1,4 @@
+import { isStreaming as generationStreaming } from '~/lib/persistence';
 type Message = any;
 import React, { useEffect, useState, useRef } from 'react';
 import { useStore } from '@nanostores/react';
@@ -19,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { toastConfigNone } from '~/utils/toast.config';
 import { Switch } from 'antd';
 import type { ITerminal } from '~/types/terminal';
+import { collectRepairDiagnostics } from '~/utils/repairValidation';
 import { isIgnoredError, regexCaptureError, normalize } from '~/utils/captureError';
 
 const errorKey = (line: string) => {
@@ -41,7 +43,10 @@ const MessageItem = ({
 }: any) => {
   const { t } = useTranslation();
   const hasAttemptedFix = useRef(false);
+  const previousError = useRef('');
+  const repairResult = useStore(workbenchStore.repairResult);
   const [showProblem, setShowProblem] = useState(false);
+  const generationBusy = useStore(generationStreaming);
   const buildComplete = useStore(workbenchStore.buildComplete);
   const kiwiTerminalContent = useStore(workbenchStore.kiwiTerminalContent); // 终端的所有内容
   const buildError = useStore(workbenchStore.buildError); // 是否有错误postmessage收到的的错误信息
@@ -118,82 +123,95 @@ const MessageItem = ({
   }, [message_type, errorShellArr]);
 
   const attemptFix = async (bool?: boolean) => {
-    if (buildComplete) {
+    if (buildComplete || generationBusy) {
+      hasAttemptedFix.current = false;
       toast.error(t('chat.buildError'), toastConfigNone);
       return;
     }
-    if (fixProblems) {
+    if (workbenchStore.fixProblems.get() || buildComplete || !append) {
+      hasAttemptedFix.current = false;
       return;
     }
 
     if (workbenchStore.currentView.get() === 'preview') {
       workbenchStore.currentView.set('code');
     }
-    await workbenchStore.saveAllFiles();
-    const fileModifications = workbenchStore.getFileModifcations();
-    chatStore.setKey('aborted', false);
-
-    const message_content = fixErrorLines.map((item: any) => item.line).join('\n');
-    if (!message_content.trim()) {
-      hasAttemptedFix.current = false;
-      setFixMessages([]);
-      setFixErrorLines([]);
-      return;
-    }
-    const data = {
-      role: 'user',
-      message_type: 'error',
-      message_content,
-      content: [
-        {
-          type: 'text',
-          text: attemptFixValue,
-        },
-      ],
-    };
-
-    append && append(data);
+    const repairProject = workbenchStore.siteUUID;
     workbenchStore.setFixProblems(true);
-    if (fileModifications !== undefined) {
-      workbenchStore.resetAllFileModifications();
-    }
-    attemptFixRef.current?.blur();
-    setAttemptFixValue('');
+    try {
+      await workbenchStore.waitForActions();
+      await workbenchStore.saveAllFiles();
+      if (workbenchStore.siteUUID !== repairProject) return;
+      const fileModifications = workbenchStore.getFileModifcations();
+      chatStore.setKey('aborted', false);
 
-    // 大于1 后端技术清空终端日志内容
-    if (managerNum > 1) {
-      terminal?.reset();
-      workbenchStore.updateTerminalContent('');
-    }
-
-    setTimeout(() => {
-      hasAttemptedFix.current = false;
-    }, 5000);
-
-    if (bool && managerNum <= 1) {
-      let nowNums = autoFixNums + 1;
-      updateAutoFixProblemNums(nowNums);
-      localStorage.setItem('autoFix', `${workbenchStore.siteUUID}-${nowNums}`);
-      // 超过3次， 关闭自动修复逻辑
-      if (nowNums >= 3) {
-        updateAutoFixProblemVisible(false);
+      const message_content = collectRepairDiagnostics(workbenchStore.errorShellArr.get(), regexCaptureError, isIgnoredError);
+      if (!message_content.trim()) {
+        hasAttemptedFix.current = false;
+        setFixMessages([]);
+        setFixErrorLines([]);
+        return;
       }
+      const data = {
+        role: 'user',
+        message_type: 'error',
+        message_content,
+        content: [
+          {
+            type: 'text',
+            text: attemptFixValue,
+          },
+        ],
+      };
+
+      const fingerprint = `${workbenchStore.siteUUID}:` + message_content.split('\n').filter((line) => regexCaptureError.test(line)).map(errorKey).sort().join('\n');
+      if (bool && previousError.current === fingerprint) {
+        updateAutoFixProblemVisible(false);
+        toast.info(t('problems.noProgress'), toastConfigNone);
+        return;
+      }
+      previousError.current = fingerprint;
+      if (fileModifications !== undefined) {
+        workbenchStore.resetAllFileModifications();
+      }
+      attemptFixRef.current?.blur();
+      setAttemptFixValue('');
+
+      // 大于1 后端技术清空终端日志内容
+      if (managerNum > 1) {
+        terminal?.reset();
+        workbenchStore.updateTerminalContent('');
+      }
+
+
+      if (bool && managerNum <= 1) {
+        let nowNums = autoFixNums + 1;
+        updateAutoFixProblemNums(nowNums);
+        localStorage.setItem('autoFix', `${workbenchStore.siteUUID}-${nowNums}`);
+        // 超过3次， 关闭自动修复逻辑
+        if (nowNums >= 3) {
+          updateAutoFixProblemVisible(false);
+        }
+      }
+      await append(data);
+    } catch (error: any) {
+      toast.error(error?.message || t('problems.verificationFailed'), toastConfigNone);
+    } finally {
+      if (workbenchStore.siteUUID === repairProject) workbenchStore.setFixProblems(false);
+      hasAttemptedFix.current = false;
     }
   };
 
   useEffect(() => {
     if (managerNum > 1) return;
     if (hasAttemptedFix.current) return;
-    if (autoFixNums >= 3 || !autoFixBool || buildComplete || fixProblems) return;
+    if (autoFixNums >= 3 || !autoFixBool || buildComplete || generationBusy || fixProblems) return;
     if (fixErrorLines.length === 0) return;
     if (!message_type && errorShellArr.length) {
       hasAttemptedFix.current = true;
-      (async () => {
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        attemptFix(true);
-      })();
+      void attemptFix(true);
     }
-  }, [managerNum, autoFixBool, autoFixNums, buildComplete, message_type, errorShellArr, fixProblems, fixErrorLines]);
+  }, [managerNum, autoFixBool, autoFixNums, buildComplete, generationBusy, message_type, errorShellArr, fixProblems, fixErrorLines]);
 
   if ((!fixMessages || fixMessages.length === 0) && !message_type) {
     return null;
@@ -219,7 +237,7 @@ const MessageItem = ({
                 isStreaming &&
                 (messageId === workbenchStore.lastMessageId || messageId.length <= 10 || isLast)),
           },
-          { 'before:border-kiwi-elements-icon-success': message_type && messageId },
+          { 'before:border-kiwi-elements-icon-success': message_type && repairResult?.messageId === messageId && repairResult.status === 'passed' },
         )}
       >
         {/* <p>message_type = {message_type} messageId= {messageId}</p> */}
@@ -236,14 +254,16 @@ const MessageItem = ({
             <>
               <div
                 className={classNames('text-lg', {
-                  'i-ph:check text-kiwi-elements-icon-success': !isStreaming,
+                  'i-ph:check text-kiwi-elements-icon-success': repairResult?.messageId === messageId && repairResult.status === 'passed',
                   'i-svg-spinners:90-ring-with-bg':
                     isStreaming && (messageId === workbenchStore.lastMessageId || !messageId || messageId.length <= 7),
                 })}
               ></div>
               {isStreaming && (messageId === workbenchStore.lastMessageId || !messageId)
                 ? t('problems.processTitle')
-                : t('problems.fixTitle')}
+                : repairResult?.messageId === messageId
+                  ? t(repairResult.status === 'passed' ? 'problems.verified' : repairResult.status === 'verifying' ? 'problems.verifying' : 'problems.verificationFailed')
+                  : t('problems.repairRecord')}
             </>
           )}
         </h4>

@@ -1,0 +1,185 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { stripTypeScriptTypes } from 'node:module';
+
+function load(file, globals = {}) {
+  const context = vm.createContext(globals);
+  const source = fs.readFileSync(file, 'utf8').replace(/^import .*;\r?\n/gm, '')
+    .replace(/export /g, '').replace(/import.meta.hot/g, 'undefined');
+  vm.runInContext(stripTypeScriptTypes(source, { mode: 'transform' }), context);
+  return context;
+}
+function terminal() {
+  const atom = (value) => ({ get: () => value, set: (next) => { value = next; } });
+  const ctx = load('src/lib/stores/terminal.ts', {
+    atom, newKiwiShellProcess: () => ({}), regexCaptureError: /error/i,
+    isIgnoredError: () => false,
+    workbenchStore: {setFixProblems: () => {throw new Error('diagnostics must not release repair lock');}},
+  });
+  return vm.runInContext('new TerminalStore()', ctx);
+}
+const helpers = () => load('src/utils/repairValidation.ts');
+
+test('new diagnostic rounds discard old errors and reject late output from a previous preview', () => {
+  const store = terminal();
+  const first = store.beginDiagnosticRound();
+  store.setKiwiTerminalContent('error TS2305: old missing export', first);
+  assert.equal(store.errorShellArr.get().length, 1);
+  const second = store.beginDiagnosticRound();
+  store.setKiwiTerminalContent('error from old dev server', first);
+  assert.equal(store.errorShellArr.get().length, 0);
+  store.setKiwiTerminalContent('build succeeded', second);
+  assert.equal(store.buildError.get(), false);
+  store.setKiwiTerminalContent('error TS2305: new error', second);
+  assert.equal(store.buildError.get(), true);
+  store.setKiwiTerminalContent('');
+  assert.equal(store.errorShellArr.get().length, 0);
+  assert.equal(store.buildError.get(), false);
+});
+
+test('repair diagnostics retain useful source context and deduplicate repeated terminal lines', () => {
+  const { collectRepairDiagnostics } = helpers();
+  const text = 'src/Sidebar.tsx\nerror TS2305: icons has no exported member CodeIcon\nimport { CodeIcon } from "./icons";';
+  const result = collectRepairDiagnostics([{title:'error',content:text},{title:'error',content:text}],/error/i,()=>false);
+  assert.ok(result.includes('src/Sidebar.tsx'));
+  assert.ok(result.includes('import { CodeIcon }'));
+  assert.equal(result.match(/TS2305/g).length, 1);
+  assert.equal(collectRepairDiagnostics([], /error/i, () => false), '');
+});
+
+test('validation waits for writes and saves, then selects the project checks instead of trusting model commands', async () => {
+  const { validateRepair, repairValidationCommand } = helpers();
+  const order = [];
+  const files = {'package.json':JSON.stringify({scripts:{typecheck:'tsc --noEmit',build:'vite build'}})};
+  await validateRepair({waitForWrites:async()=>order.push('writes'),save:async()=>order.push('save'),files:()=>files,
+    isCurrent:()=>true,execute:async(command)=>{order.push(command);return {exitCode:0,output:'ok'};}});
+  assert.deepEqual(order,['writes','save','npm run typecheck && npm run build']);
+  assert.equal(repairValidationCommand({'package.json':'{"scripts":{"build":"vite build"}}'}),'npm run build');
+  assert.throws(()=>repairValidationCommand({'package.json':'{"scripts":{"dev":"vite"}}'}),/no build script/);
+});
+
+test('failed file writes, missing execution, nonzero exit and changed source cannot report success', async () => {
+  const { validateRepair } = helpers();
+  const files = {'package.json':'{"scripts":{"build":"vite build"}}'};
+  const base = {waitForWrites:async()=>{},save:async()=>{},files:()=>files,isCurrent:()=>true,execute:async()=>({exitCode:0,output:''})};
+  await assert.rejects(validateRepair({...base,save:async()=>{throw new Error('disk write failed');}}),/disk write failed/);
+  await assert.rejects(validateRepair({...base,execute:async()=>undefined}),/did not complete/);
+  await assert.rejects(validateRepair({...base,execute:async()=>({exitCode:1,output:'error TS2305'})}),/TS2305/);
+  let changed = false;
+  await assert.rejects(validateRepair({...base,files:()=>({...files,'App.tsx':changed?'new':'old'}),execute:async()=>{changed=true;return {exitCode:0,output:''};}}),/Source changed/);
+  await assert.rejects(validateRepair({...base,isCurrent:()=>false}),/project changed/);
+});
+
+test('a real missing-export build fails, then validates freshly written repair rather than old source', async () => {
+  const { validateRepair } = helpers();
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(),'lynx-repair-'));
+  const files = {'package.json':'{"scripts":{"build":"node check.mjs"}}','icons.mjs':'export const CloseIcon = 1;'};
+  const options = {isCurrent:()=>true, files:()=>({...files}),waitForWrites:async()=>{},
+    save:async()=>{for(const [name,content] of Object.entries(files))fs.writeFileSync(path.join(directory,name),content);},
+    execute:async()=>{try {await promisify(execFile)(process.execPath,['check.mjs'],{cwd:directory});return {exitCode:0,output:''};}
+      catch(error){return {exitCode:error.code,output:error.stderr};}}};
+  try {
+    fs.writeFileSync(path.join(directory,'check.mjs'),'import { CodeIcon } from "./icons.mjs"; console.log(CodeIcon);');
+    await assert.rejects(validateRepair(options),/CodeIcon/);
+    await validateRepair({...options,waitForWrites:async()=>{files['icons.mjs']='export const CodeIcon = 1;';}});
+  } finally {
+    assert.equal(path.dirname(directory), path.resolve(os.tmpdir()));
+    assert.ok(path.basename(directory).startsWith('lynx-repair-'));
+    fs.rmSync(directory,{recursive:true,force:true});
+  }
+});
+
+test('repair locking is acquired before awaiting and a second click cannot submit concurrently', async () => {
+  const source=fs.readFileSync('src/components/chat/MessagesItem.tsx','utf8');
+  const start=source.indexOf('  const attemptFix =');
+  const end=source.indexOf('\n  useEffect(',start);
+  let locked=false, submissions=0, finish;
+  const pending=new Promise(resolve=>{finish=resolve;});
+  const ctx=vm.createContext({buildComplete:false,generationBusy:false,managerNum:0,previousError:{current:''},hasAttemptedFix:{current:false},
+    attemptFixRef:{current:null},attemptFixValue:'',chatStore:{setKey(){}},toast:{error(){},info(){}},t:x=>x,toastConfigNone:{},
+    setFixMessages(){},setFixErrorLines(){},setAttemptFixValue(){},collectRepairDiagnostics:()=> 'error TS2305',isIgnoredError:()=>false,regexCaptureError:/error/i,errorKey:x=>x,
+    workbenchStore:{siteUUID:'project',fixProblems:{get:()=>locked},currentView:{get:()=> 'code'},setFixProblems:value=>{locked=value;},
+      waitForActions:async()=>{},saveAllFiles:async()=>{},getFileModifcations:()=>undefined,errorShellArr:{get:()=>[]}},
+    append:async()=>{submissions++;await pending;},
+  });
+  vm.runInContext(stripTypeScriptTypes(source.slice(start,end),{mode:'transform'}),ctx);
+  const first=vm.runInContext('attemptFix(false)',ctx);
+  assert.equal(locked,true);
+  await vm.runInContext('attemptFix(false)',ctx);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(submissions,1);
+  assert.equal(locked,true);
+  finish();await first;
+  assert.equal(locked,false);
+});
+
+test('model repair context includes current source and current errors, without repeating historical error instructions', () => {
+  const source=fs.readFileSync('src/lib/hooks/useChat.ts','utf8');
+  const start=source.indexOf('  const buildLlmMessages =');
+  const end=source.indexOf('\n  const append =',start);
+  const ctx=vm.createContext({
+    historyMessages:[{role:'user',content:'original requirements'},{role:'user',message_type:'error',message_content:'OLD_ERROR',content:'preserve the header'}],
+    extractUserText:x=>x,extractUserImages:()=>[],textContextSize:()=>0,
+    workbenchStore:{files:{get:()=>({'/home/project/icons.ts':{type:'file',content:'LATEST_EXPORT',isBinary:false}})}},
+  });
+  vm.runInContext(stripTypeScriptTypes(source.slice(start,end),{mode:'transform'}),ctx);
+  const messages=vm.runInContext('buildLlmMessages("CURRENT_ERROR",[])',ctx);
+  const serialized=JSON.stringify(messages);
+  assert.ok(serialized.includes('original requirements'));
+  assert.ok(serialized.includes('LATEST_EXPORT'));
+  assert.ok(serialized.includes('CURRENT_ERROR'));
+  assert.ok(!serialized.includes('OLD_ERROR'));
+  assert.ok(serialized.includes('preserve the header'));
+});
+
+function workbenchHarness({ wait = async()=>{}, write = async()=>{}, exitCode = 0 } = {}) {
+  const source=fs.readFileSync('src/lib/stores/workbench.ts','utf8');
+  const start=source.indexOf('  async verifyRepair(');
+  const end=source.indexOf('\n  getFileModifcations()',start);
+  const calls=[], states=[];
+  const files={
+    '/home/project/package.json':{type:'file',content:'{"scripts":{"build":"vite build","dev":"vite"}}'},
+    '/home/project/icons.ts':{type:'file',content:'export const CodeIcon = 1;'},
+  };
+  const ctx=vm.createContext({validateRepair:helpers().validateRepair,isElectron:true,electronAPI:{writeFile:write},setTimeout});
+  vm.runInContext(stripTypeScriptTypes('class Harness { #previewsStore = {};\n'+source.slice(start,end)+'\n};globalThis.harness = new Harness();',{mode:'transform'}),ctx);
+  const harness=ctx.harness;
+  Object.assign(harness,{
+    siteUUID:'project',fixProblems:{get:()=>true},repairResult:{set:value=>states.push(value)},files:{get:()=>files},
+    waitForActions:wait,saveAllFiles:async()=>{},artifacts:{get:()=>({response:{runner:{actions:{get:()=>({})}}}})},
+    kiwiTerminal:{ready:async()=>{},executeCommand:async(command,_previews,_id,type)=>{calls.push([command,type]);return {exitCode,output:exitCode?'error TS2305':''};}},
+    updateErrorShellArr:value=>calls.push(['errors',value.length]),updateBuildError:value=>calls.push(['buildError',value]),
+  });
+  return {harness,calls,states,files};
+}
+
+test('workbench validation waits for file actions and disk writes before building, then restores the preview', async () => {
+  let release;
+  const barrier=new Promise(resolve=>{release=resolve;});
+  const writes=[];
+  const {harness,calls,states}=workbenchHarness({wait:()=>barrier,write:async(project,file,content)=>writes.push([project,file,content])});
+  const promise=harness.verifyRepair('repair-request','project','response',{'icons.ts':'export const CodeIcon = 1;'});
+  assert.equal(calls.length,0);
+  assert.equal(states[0].status,'verifying');
+  release(); await promise;
+  assert.equal(writes.length,2);
+  assert.deepEqual(calls.slice(0,2),[['npm run build','repair-validation'],['npm run dev','start']]);
+  assert.equal(states.at(-1).status,'passed');
+});
+
+test('workbench never starts validation after disk-write failure or restarts preview after failed build', async () => {
+  const failedWrite=workbenchHarness({write:async()=>{throw new Error('disk failure');}});
+  await assert.rejects(failedWrite.harness.verifyRepair('request','project','response',{}),/disk failure/);
+  assert.equal(failedWrite.calls.length,0);
+  assert.equal(failedWrite.states.at(-1).status,'failed');
+  const failedBuild=workbenchHarness({exitCode:1});
+  await assert.rejects(failedBuild.harness.verifyRepair('request','project','response',{}),/TS2305/);
+  assert.equal(failedBuild.calls.length,1);
+  assert.equal(failedBuild.states.at(-1).status,'failed');
+});
