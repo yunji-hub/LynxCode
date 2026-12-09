@@ -1,3 +1,4 @@
+import { fetchProviderModels, uniqueModels } from './modelCatalog';
 import Cookies from 'js-cookie';
 import type { ModelInfo, OllamaApiResponse, OllamaModel } from './types';
 import type { ProviderInfo, IProviderSetting } from '~/types/model';
@@ -17,6 +18,11 @@ const PROVIDER_LIST: ProviderInfo[] = [
   {
     name: 'Anthropic',
     staticModels: [
+      { name: 'claude-fable-5-2', label: 'Claude Fable 5.2', provider: 'Anthropic', maxTokenAllowed: 8000 },
+      { name: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'Anthropic', maxTokenAllowed: 8000 },
+      { name: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', provider: 'Anthropic', maxTokenAllowed: 8000 },
+      { name: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', provider: 'Anthropic', maxTokenAllowed: 8000 },
+
       { name: 'claude-sonnet-4-5', label: 'Claude 4.5 Sonnet', provider: 'Anthropic', maxTokenAllowed: 8000 },
       { name: 'claude-opus-4-1', label: 'Claude 4 Opus', provider: 'Anthropic', maxTokenAllowed: 8000 },
       { name: 'claude-haiku-4-5', label: 'Claude 4.5 Haiku', provider: 'Anthropic', maxTokenAllowed: 8000 },
@@ -53,7 +59,7 @@ const PROVIDER_LIST: ProviderInfo[] = [
   {
     name: 'OpenRouter',
     staticModels: [
-      { name: 'gpt-4o', label: 'GPT-4o', provider: 'OpenAI', maxTokenAllowed: 8000 },
+      { name: 'openai/gpt-4o', label: 'GPT-4o (OpenRouter)', provider: 'OpenRouter', maxTokenAllowed: 8000 },
       {
         name: 'anthropic/claude-3.5-sonnet',
         label: 'Anthropic: Claude 3.5 Sonnet (OpenRouter)',
@@ -200,6 +206,13 @@ const PROVIDER_LIST: ProviderInfo[] = [
   {
     name: 'OpenAI',
     staticModels: [
+      { name: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', provider: 'OpenAI', maxTokenAllowed: 8000 },
+      { name: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', provider: 'OpenAI', maxTokenAllowed: 8000 },
+      { name: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', provider: 'OpenAI', maxTokenAllowed: 8000 },
+      { name: 'gpt-6-luna', label: 'GPT-6 Luna', provider: 'OpenAI', maxTokenAllowed: 8000 },
+      { name: 'gpt-5.5', label: 'GPT-5.5', provider: 'OpenAI', maxTokenAllowed: 8000 },
+      { name: 'gpt-5.4', label: 'GPT-5.4', provider: 'OpenAI', maxTokenAllowed: 8000 },
+
       { name: 'gpt-4o', label: 'GPT-4o', provider: 'OpenAI', maxTokenAllowed: 8000 },
       { name: 'gpt-4o-mini', label: 'GPT-4o Mini', provider: 'OpenAI', maxTokenAllowed: 8000 },
       { name: 'o3-mini', label: 'o3-mini', provider: 'OpenAI', maxTokenAllowed: 8000 },
@@ -279,7 +292,7 @@ const PROVIDER_LIST: ProviderInfo[] = [
 
 export const DEFAULT_PROVIDER = PROVIDER_LIST[0];
 
-const staticModels: ModelInfo[] = PROVIDER_LIST.map((p) => p.staticModels).flat();
+const staticModels: ModelInfo[] = uniqueModels(PROVIDER_LIST.flatMap((p) => p.staticModels));
 
 export let MODEL_LIST: ModelInfo[] = [...staticModels];
 
@@ -287,58 +300,26 @@ export async function getModelList(
   apiKeys: Record<string, string>,
   providerSettings?: Record<string, IProviderSetting>,
 ) {
-  MODEL_LIST = [
-    ...(
-      await Promise.all(
-        PROVIDER_LIST.filter(
-          (p): p is ProviderInfo & { getDynamicModels: () => Promise<ModelInfo[]> } => !!p.getDynamicModels && providerSettings?.[p.name]?.enabled !== false && (!['Ollama', 'LMStudio'].includes(p.name) || providerSettings?.[p.name]?.enabled === true),
-        ).map((p) => p.getDynamicModels(apiKeys, providerSettings?.[p.name])),
-      )
-    ).flat(),
-    ...staticModels,
-  ];
+  const lists = await Promise.all(PROVIDER_LIST.map(async (provider) => {
+    const settings = providerSettings?.[provider.name];
+    const local = ['Ollama', 'LMStudio'].includes(provider.name);
+    if (settings?.enabled === false || (local && settings?.enabled !== true)) return provider.staticModels;
+    try {
+      const models = provider.getDynamicModels
+        ? await provider.getDynamicModels(apiKeys, settings)
+        : await fetchProviderModels(provider.name, apiKeys[provider.name], settings?.baseUrl);
+      return models.length ? models : provider.staticModels;
+    } catch {
+      // One unavailable provider must not hide every other provider's catalog.
+      return provider.staticModels;
+    }
+  }));
+  MODEL_LIST = uniqueModels(lists.flat());
   return MODEL_LIST;
 }
 
 async function getTogetherModels(apiKeys?: Record<string, string>, settings?: IProviderSetting): Promise<ModelInfo[]> {
-  try {
-    const baseUrl = settings?.baseUrl || import.meta.env.TOGETHER_API_BASE_URL || '';
-    const provider = 'Together';
-
-    if (!baseUrl) {
-      return [];
-    }
-
-    let apiKey = import.meta.env.OPENAI_LIKE_API_KEY ?? '';
-
-    if (apiKeys && apiKeys[provider]) {
-      apiKey = apiKeys[provider];
-    }
-
-    if (!apiKey) {
-      return [];
-    }
-
-    const response = await fetch(`${baseUrl}/models`, {
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-      },
-    });
-    const res = (await response.json()) as any;
-    const data: any[] = (res || []).filter((model: any) => model.type == 'chat');
-
-    return data.map((m: any) => ({
-      name: m.id,
-      label: `${m.display_name} - in:$${m.pricing.input.toFixed(
-        2,
-      )} out:$${m.pricing.output.toFixed(2)} - context ${Math.floor(m.context_length / 1000)}k`,
-      provider,
-      maxTokenAllowed: 8000,
-    }));
-  } catch (e) {
-    console.error('Error getting OpenAILike models:', e);
-    return [];
-  }
+  return fetchProviderModels('Together', apiKeys?.Together, settings?.baseUrl || import.meta.env.TOGETHER_API_BASE_URL);
 }
 
 const getOllamaBaseUrl = (settings?: IProviderSetting) => {
@@ -397,7 +378,8 @@ async function getOpenAILikeModels(
       apiKey = apiKeys.OpenAILike;
     }
 
-    const response = await fetch(`${baseUrl}/models`, {
+    const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/models`, {
+      signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
       },
@@ -428,21 +410,18 @@ type OpenRouterModelsResponse = {
 };
 
 async function getOpenRouterModels(): Promise<ModelInfo[]> {
-  const data: OpenRouterModelsResponse = await (
-    await fetch('https://openrouter.ai/api/v1/models', {
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    })
-  ).json();
-
+  const response = await fetch('https://openrouter.ai/api/v1/models', {
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error(`Model catalog request failed (${response.status})`);
+  const data: OpenRouterModelsResponse = await response.json();
+  if (!Array.isArray(data.data)) throw new Error('Invalid OpenRouter model catalog');
   return data.data
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((m) => ({
-      name: m.id,
-      label: `${m.name} - in:$${(m.pricing.prompt * 1_000_000).toFixed(
-        2,
-      )} out:$${(m.pricing.completion * 1_000_000).toFixed(2)} - context ${Math.floor(m.context_length / 1000)}k`,
+    .filter((model) => typeof model.id === 'string' && model.id)
+    .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
+    .map((model) => ({
+      name: model.id,
+      label: model.name || model.id,
       provider: 'OpenRouter',
       maxTokenAllowed: 8000,
     }));
@@ -485,18 +464,7 @@ async function initializeModelList(providerSettings?: Record<string, IProviderSe
   } catch (error: any) {
     logger.warn(`Failed to fetch apikeys from cookies: ${error?.message}`);
   }
-  MODEL_LIST = [
-    ...(
-      await Promise.all(
-        PROVIDER_LIST.filter(
-          (p): p is ProviderInfo & { getDynamicModels: () => Promise<ModelInfo[]> } => !!p.getDynamicModels && providerSettings?.[p.name]?.enabled !== false && (!['Ollama', 'LMStudio'].includes(p.name) || providerSettings?.[p.name]?.enabled === true),
-        ).map((p) => p.getDynamicModels(apiKeys, providerSettings?.[p.name])),
-      )
-    ).flat(),
-    ...staticModels,
-  ];
-
-  return MODEL_LIST;
+  return getModelList(apiKeys, providerSettings);
 }
 
 export {

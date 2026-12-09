@@ -7,6 +7,7 @@ import { toast } from 'react-toastify';
 import { IconButton } from '~/components/ui/IconButton';
 import { DialogTitle, dialogVariants, dialogBackdropVariants } from '~/components/ui/Dialog';
 import { isElectron, electronAPI } from '~/lib/electronBridge';
+import { uniqueModels } from '~/utils/modelCatalog';
 import { PROVIDER_LIST, getModelList } from '~/utils/constants';
 import type { ModelInfo } from '~/utils/types';
 import type { ProviderInfo } from '~/types/model';
@@ -52,7 +53,9 @@ export function ModelSettingsButton() {
     getProviderSettings(),
   );
   const [apiKeys, setLocalApiKeys] = useState<Record<string, string>>(() => getApiKeys());
-  const [modelList, setModelList] = useState<ModelInfo[]>([]);
+  const [modelList, setModelList] = useState<ModelInfo[]>(() => uniqueModels(PROVIDER_LIST.flatMap((p) => p.staticModels)));
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [refreshModels, setRefreshModels] = useState(0);
 
   const providerList = useMemo<ProviderInfo[]>(() => PROVIDER_LIST, []);
 
@@ -102,6 +105,7 @@ export function ModelSettingsButton() {
     }
 
     let mounted = true;
+    setModelsLoading(true);
 
     getModelList(apiKeys, providerSettings)
       .then((list) => {
@@ -113,12 +117,15 @@ export function ModelSettingsButton() {
         if (mounted) {
           setModelList([]);
         }
+      })
+      .finally(() => {
+        if (mounted) setModelsLoading(false);
       });
 
     return () => {
       mounted = false;
     };
-  }, [open, config.provider, apiKeys, providerSettings]);
+  }, [open, apiKeys, providerSettings, refreshModels]);
 
   const modelsOfProvider = useMemo(
     () => modelList.filter((m) => m.provider === currentProvider?.name && m.name),
@@ -258,7 +265,7 @@ export function ModelSettingsButton() {
                           aria-label={t('settings.modelDialog.modelLabel')}
                           className="w-full h-9 px-3 text-sm rounded-lg border border-kiwi-elements-borderColor bg-kiwi-elements-prompt-background text-kiwi-elements-textPrimary focus:outline-none focus:ring-2 focus:ring-kiwi-elements-focus transition-all"
                         >
-                          {modelsOfProvider.length === 0 && (
+                          {!modelsOfProvider.some((m) => m.name === config.model) && (
                             <option value={config.model}>{config.model || t('settings.modelDialog.noModel')}</option>
                           )}
                           {modelsOfProvider.map((m) => (
@@ -268,6 +275,22 @@ export function ModelSettingsButton() {
                           ))}
                         </select>
                       </div>
+                      <label className="flex flex-col gap-1 mt-2 text-xs text-kiwi-elements-textSecondary">
+                        {t('settings.modelDialog.customModel')}
+                        <input
+                          key={currentProvider?.name}
+                          type="text"
+                          value={config.model}
+                          onChange={(e) => setLlmModel(e.target.value.trim())}
+                          placeholder={t('settings.modelDialog.customModelPlaceholder')}
+                          className="w-full h-9 px-3 text-sm rounded-lg border border-kiwi-elements-borderColor bg-kiwi-elements-prompt-background text-kiwi-elements-textPrimary"
+                        />
+                      </label>
+                      <button type="button" disabled={modelsLoading} onClick={() => setRefreshModels((value) => value + 1)}
+                        className="mt-2 text-xs text-kiwi-elements-lynx-backgroundPrimary disabled:opacity-50">
+                        {t(modelsLoading ? 'settings.modelDialog.modelsLoading' : 'settings.modelDialog.refreshModels')}
+                      </button>
+                      <p className="mt-1 text-xs text-kiwi-elements-textSecondary">{t('settings.modelDialog.catalogHint')}</p>
                     </section>
 
                     {/* API Key */}

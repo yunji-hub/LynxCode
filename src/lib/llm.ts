@@ -42,7 +42,7 @@ const PROVIDER_DEFAULTS: Record<string, { baseUrl: string; format: ApiFormat }> 
   Groq: { baseUrl: 'https://api.groq.com/openai/v1', format: 'openai' },
   Together: { baseUrl: 'https://api.together.xyz/v1', format: 'openai' },
   Cohere: { baseUrl: 'https://api.cohere.ai/v1', format: 'openai' },
-  HuggingFace: { baseUrl: 'https://api-inference.huggingface.co/v1', format: 'openai' },
+  HuggingFace: { baseUrl: 'https://router.huggingface.co/v1', format: 'openai' },
   Ollama: { baseUrl: 'http://localhost:11434/v1', format: 'openai' },
   LMStudio: { baseUrl: 'http://localhost:1234/v1', format: 'openai' },
   OpenAILike: { baseUrl: 'http://localhost:11434/v1', format: 'openai' },
@@ -78,11 +78,11 @@ function toDataUrl(img: string): string {
 }
 
 /** 构建单个消息的多模态 content（openai 兼容：text + image_url） */
-function openAiContent(m: ChatMessage): any {
+function openAiContent(m: ChatMessage, highDetail = false): any {
   if (!m.images || m.images.length === 0) return m.content;
   return [
     { type: 'text', text: m.content },
-    ...m.images.map((img) => ({ type: 'image_url', image_url: { url: toDataUrl(img) } })),
+    ...m.images.map((img) => ({ type: 'image_url', image_url: { url: toDataUrl(img), ...(highDetail ? { detail: 'high' } : {}) } })),
   ];
 }
 
@@ -177,6 +177,7 @@ function buildRequest(opts: StreamChatOptions): { url: string; headers: Record<s
         'Content-Type': 'application/json',
         'x-api-key': opts.apiKey || '',
         'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({
         model: opts.model,
@@ -218,7 +219,7 @@ function buildRequest(opts: StreamChatOptions): { url: string; headers: Record<s
   // OpenAI 兼容（OpenAI / OpenRouter / Deepseek / Mistral / xAI / Groq / Together / Cohere / HuggingFace / Ollama / LMStudio / OpenAILike）
   const messages = [
     ...(opts.system ? [{ role: 'system' as const, content: opts.system }] : []),
-    ...opts.messages.map((m) => ({ role: m.role, content: openAiContent(m) })),
+    ...opts.messages.map((m) => ({ role: m.role, content: openAiContent(m, opts.provider === 'OpenAI') })),
   ];
   const openAiBody: Record<string, any> = {
     model: opts.model,

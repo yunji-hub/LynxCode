@@ -8,11 +8,22 @@
 
 点击历史侧栏底部主题切换旁的地球按钮，在 ZH（中文）和 EN（英文）之间直接切换，默认中文，后续访问保留已选语言。点击设置图标，选择服务商、填写 API Key 并选择模型。Ollama、LMStudio、OpenAILike 需填写已运行服务的基础地址，OpenAI 兼容地址通常包含 `/v1`。模型可用性取决于接口及账号权限。
 
+
+保存 API Key 后会自动读取服务商模型目录；可点击“刷新模型列表”重新获取，也可直接填写“自定义模型 ID”。请求失败或未配置密钥时可能显示默认列表，列表不代表账号一定有调用权限。Ollama、LMStudio 需要先在服务商设置中启用并启动本地服务。
+
 ## 生成与编辑
 
 描述页面、布局、文案语言及交互。例如：“创建响应式个人作品集，包含自我介绍、项目卡片和联系区域，使用中文和蓝色主题。”生成范围仅限 React + TypeScript + Vite 前端；服务端功能通过前端示例数据和客户端交互呈现。等待生成和依赖安装，检查终端错误。模型必须返回项目操作，单纯的文字说明不能创建可运行项目。
 
 在工作台查看文件和预览，通过对话提出具体修改，或编辑源码后保存。可视化编辑作用于支持的预览元素。历史侧栏可返回已有项目，独立项目建议新建对话。通过界面提供的源码下载功能另存生成文件。
+
+## 按参考图生成
+
+支持文件选择、粘贴或拖入 PNG、JPEG、WebP、GIF 图片，最多 3 张，单张不超过 5MB、合计不超过 15MB。图片按原始数据发送，不在上传过程中进行有损压缩；请等待读取完成后发送。只上传图片而不填写文字时，会使用按图还原的默认要求。
+
+选择支持图片输入的模型，并说明要还原的页面、目标屏幕尺寸及允许调整的部分。生成会强调布局、文字、配色、字体和间距；“提示词优化”也会读取已上传图片。OpenAI 图片请求使用高清细节参数；图片任务保留模型默认推理行为，耗时和用量取决于服务商。
+
+图片是视觉参考，不会自动成为生成项目中的可引用素材文件。参考图中的照片等资源如需精确复用，应另行提供可用素材。模型能力、接口限制及图片清晰度都会影响结果；不保证像素级一致。
 
 ## 存储与隐私
 
@@ -35,7 +46,7 @@
 
 ## 部署与开发
 
-`npm run build` 生成 `dist/`，`npm run preview` 预览构建结果。托管服务需像现有 nginx 配置一样，将 `/chat/...` 等 SPA 路由回退到 `index.html`。构建后运行 `npm run electron`，或在 Vite 运行时启动 `npm run electron:dev`。仓库未提供安装包打包脚本。
+`npm run build` 生成 `dist/`，`npm run preview` 预览构建结果。托管服务需像现有 nginx 配置一样，将 `/chat/...` 等 SPA 路由回退到 `index.html`。构建后运行 `npm run electron`，或在 Vite 运行时启动 `npm run electron:dev`。Windows 打包配置位于 `electron-builder.yml`，`releases/prepare_windows.py` 用于准备新构建的前端。源码变更不会自动更新既有安装包。
 
 Vite 显式读取 `.env.${NODE_ENV}`，对应文件必须存在。密钥应在界面配置，不要放入公开的 Vite 环境变量。执行服务接受 `PORT`（默认 `3001`）及 `PREVIEW_PORT_START`（默认 `5173`，连续十个端口）。浏览器目前固定调用 `http://<window.location.hostname>:3001`，改变服务端口还需同步调整调用方或转发配置。
 
@@ -43,4 +54,4 @@ Compose 暴露 `8081`、`3001` 和 `5173–5182`。执行服务运行项目命�
 
 核心源码：`src/lib/llm.ts`（模型调用）、`src/lib/persistence/`（历史）、`src/components/workbench/`（编辑与预览）、`src/locales/`（翻译）、`exec-service/`（执行）、`electron/`（桌面）。
 
-安装依赖后可执行 `npm run lint`、`npm test`、`npm run build`。独立 Node 测试使用 `node --test tests/generation-persistence.test.mjs exec-service/preview-leases.test.mjs`。修改翻译时检查双语界面、刷新后语言保留及窄屏布局。
+安装依赖后可执行 `npm run lint`、`npm test`、`npm run build`。独立 Node 测试使用 `node --test tests/*.test.mjs exec-service/*.test.mjs`。修改翻译时检查双语界面、刷新后语言保留及窄屏布局。

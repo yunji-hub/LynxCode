@@ -103,9 +103,9 @@ interface BaseChatProps {
   importChat?: (description: string, messages: Message[]) => Promise<void>;
   exportChat?: () => void;
   uploadedFiles?: File[];
-  setUploadedFiles?: (files: File[]) => void;
+  setUploadedFiles?: React.Dispatch<React.SetStateAction<File[]>>;
   imageDataList?: string[];
-  setImageDataList?: (dataList: string[]) => void;
+  setImageDataList?: React.Dispatch<React.SetStateAction<string[]>>;
   append?: (data: any) => void;
 }
 
@@ -250,6 +250,10 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
     ];
 
     const handleSendMessage = (event: React.UIEvent, messageInput?: string) => {
+      if (pendingImageReads.current > 0) {
+        toast.info(t('chat.referenceReading'), toastConfigNone);
+        return;
+      }
       if (sendMessage) {
         // @ts-ignore
         window?.tracker?.trackAction('click', { id: 'product_prompt' });
@@ -257,114 +261,61 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
       }
     };
 
-    const maxSize = 1024 * 1024 * 1;
-    // 上传参考图
+    // Read original image bytes in order; never overwrite concurrent attachments.
+    const uploadQueue = useRef<Promise<void>>(Promise.resolve());
+    const pendingImageReads = useRef(0);
+    const attachmentState = useRef({ files: uploadedFiles, images: imageDataList });
+    attachmentState.current = { files: uploadedFiles, images: imageDataList };
+    const acceptReferenceImages = (files: File[]) => {
+      pendingImageReads.current++;
+      uploadQueue.current = uploadQueue.current.then(async () => {
+        for (const file of files) {
+          if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+            toast.error(t('chat.referenceFormat'), toastConfigNone); continue;
+          }
+          const current = attachmentState.current;
+          if (current.images.length >= 3) {
+            toast.error(t('chat.referenceCount'), toastConfigNone); break;
+          }
+          if (file.size > 5 * 1024 * 1024) {
+            toast.error(t('chat.fileUploadTooLarge'), toastConfigNone); continue;
+          }
+          if (current.files.reduce((total, item) => total + item.size, 0) + file.size > 15 * 1024 * 1024) {
+            toast.error(t('chat.fileTotalSizeExceeded'), toastConfigNone); continue;
+          }
+          try {
+            const data = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = () => reject(new Error('Image read failed'));
+              reader.onload = () => resolve(String(reader.result));
+              reader.readAsDataURL(file);
+            });
+            const latest = attachmentState.current;
+            if (latest.images.length >= 3) continue;
+            const next = { files: [...latest.files, file], images: [...latest.images, data] };
+            attachmentState.current = next;
+            setUploadedFiles?.(next.files);
+            setImageDataList?.(next.images);
+          } catch { toast.error(t('chat.referenceReadError'), toastConfigNone); }
+        }
+      }).catch(() => { toast.error(t('chat.referenceReadError'), toastConfigNone); })
+        .finally(() => { pendingImageReads.current--; });
+    };
     const handleFileUpload = () => {
-      if (uploadedFiles.length >= 3) {
-        return;
-      }
-
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = 'image/*';
-
-      input.onchange = async (e) => {
-        const file = (e.target as HTMLInputElement).files?.[0];
-
-        if (file) {
-          if (!file.type.startsWith('image/')) {
-            toast.error(t('chat.fileUploadNotImg'), toastConfigNone);
-            return;
-          }
-
-          if (file.size > maxSize) {
-            toast.error(t('chat.fileUploadTooLarge'), toastConfigNone);
-            return;
-          }
-
-          const currentTotalSize = uploadedFiles.reduce((total, f) => total + f.size, 0);
-
-          if (currentTotalSize + file.size > maxSize) {
-            toast.error(t('chat.fileTotalSizeExceeded'), toastConfigNone);
-            return;
-          }
-
-          const reader = new FileReader();
-
-          reader.onload = (e) => {
-            const base64Image = e.target?.result as string;
-
-            // 创建图片对象获取尺寸
-            const img = new Image();
-            img.onload = function () {
-              const width = img.width;
-              const height = img.height;
-
-              if (width > 8000 || height > 8000) {
-                toast.error(t('chat.fileUploadTooWH'), toastConfigNone);
-                return;
-              } else {
-                setUploadedFiles?.([...uploadedFiles, file]);
-                setImageDataList?.([...imageDataList, base64Image]);
-                // @ts-ignore
-                window?.tracker?.trackAction('click', { id: 'upload_reference_img_success' });
-              }
-            };
-            img.src = e.target?.result as string;
-          };
-          reader.readAsDataURL(file);
-        }
-      };
-
+      input.accept = 'image/png,image/jpeg,image/webp,image/gif';
+      input.multiple = true;
+      input.onchange = () => acceptReferenceImages(Array.from(input.files || []));
       input.click();
     };
-
-    const handlePaste = async (e: React.ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-
-      if (!items) {
-        return;
-      }
-
-      for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          e.preventDefault();
-
-          const file = item.getAsFile();
-
-          if (file) {
-            if (file.size > maxSize) {
-              continue;
-            }
-
-            const currentTotalSize = uploadedFiles.reduce((total, f) => total + f.size, 0);
-
-            if (currentTotalSize + file.size > maxSize) {
-              toast.error(t('chat.fileTotalSizeExceeded'), toastConfigNone);
-              return;
-            }
-
-            const reader = new FileReader();
-
-            reader.onload = (e) => {
-              const base64Image = e.target?.result as string;
-              setUploadedFiles?.([...uploadedFiles, file]);
-              setImageDataList?.([...imageDataList, base64Image]);
-              // @ts-ignore
-              window?.tracker?.trackAction('click', { id: 'upload_reference_img_copy' });
-            };
-            reader.readAsDataURL(file);
-          }
-
-          break;
-        } else {
-          // @ts-ignore
-          // window?.tracker?.trackAction('click', { id: 'prompt_value_copy' });
-        }
-      }
+    const handlePaste = (event: React.ClipboardEvent) => {
+      const files = Array.from(event.clipboardData.items)
+        .filter((item) => item.type.startsWith('image/'))
+        .map((item) => item.getAsFile()).filter((file): file is File => Boolean(file));
+      if (files.length) { event.preventDefault(); acceptReferenceImages(files); }
     };
 
-    // 生成小程序和普通内容
     const handlerApplet = (item: any) => {
       if (auth && auth.token) {
         if (item.key === 'applet') {
@@ -843,33 +794,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
                               e.preventDefault();
                               e.currentTarget.style.border = '1px solid var(--kiwi-elements-borderColor)';
 
-                              const files = Array.from(e.dataTransfer.files);
-                              files.forEach((file) => {
-                                if (file.type.startsWith('image/')) {
-                                  if (file.size > maxSize) {
-                                    toast.error(t('chat.fileUploadTooLarge'), toastConfigNone);
-                                    return;
-                                  }
-
-                                  const currentTotalSize = uploadedFiles.reduce((total, f) => total + f.size, 0);
-
-                                  if (currentTotalSize + file.size > maxSize) {
-                                    toast.error(t('chat.fileTotalSizeExceeded'), toastConfigNone);
-                                    return;
-                                  }
-
-                                  const reader = new FileReader();
-
-                                  reader.onload = (e) => {
-                                    const base64Image = e.target?.result as string;
-                                    setUploadedFiles?.([...uploadedFiles, file]);
-                                    setImageDataList?.([...imageDataList, base64Image]);
-                                    // @ts-ignore
-                                    window?.tracker?.trackAction('click', { id: 'upload_reference_img_drop' });
-                                  };
-                                  reader.readAsDataURL(file);
-                                }
-                              });
+                              acceptReferenceImages(Array.from(e.dataTransfer.files));
                             }}
                             onCompositionStart={() => setIsComposing(true)}
                             onCompositionEnd={() => setIsComposing(false)}

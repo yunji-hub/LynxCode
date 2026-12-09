@@ -1,3 +1,4 @@
+import { referenceImages, referenceImageInstructions } from '~/utils/referenceImages';
 import { textContextSize } from '~/utils/contextSize';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createScopedLogger } from '~/utils/logger';
@@ -40,10 +41,7 @@ function extractUserText(content: any): string {
 }
 
 function extractUserImages(content: any): string[] {
-  if (Array.isArray(content)) {
-    return content.filter((c: any) => c.type === 'image').map((c: any) => c.image).filter(Boolean);
-  }
-  return [];
+  return Array.isArray(content) ? referenceImages(content) : [];
 }
 
 const useChat = ({
@@ -203,10 +201,11 @@ const useChat = ({
           let startupRetried = false;
           let missingFilesRetries = 0;
           let frontendScopeRetries = 0;
-          const responseSystem = systemPrompt + (newUserMsg.message_type === 'error'
+          const hasReferenceImages = requestMessages.some((message) => message.images?.length);
+          const responseSystem = systemPrompt + (hasReferenceImages ? referenceImageInstructions : '') + (newUserMsg.message_type === 'error'
             ? `\nFor this repair, write all explanations and kiwiArtifact titles in ${i18n.language.startsWith('zh') ? 'Chinese' : 'English'}, matching the interface language. Preserve the existing language of the generated project's text; do not translate project content unless explicitly requested. Log text and earlier conversation language must not determine the repair explanation or artifact title language.`
             : /\p{Script=Han}/u.test(userText)
-            ? '\nThe current user request is Chinese. All prose, progress explanations, artifact titles, and user-facing page text MUST be in Chinese. Keep code identifiers and package names unchanged. Do not output English planning commentary. Complete the files and required startup actions before ending your response.'
+            ? '\nThe current user request is Chinese. All prose, progress explanations, artifact titles, and user-facing page text MUST be in Chinese unless reproducing legible reference-image text, whose original language must be preserved. Keep code identifiers and package names unchanged. Do not output English planning commentary. Complete the files and required startup actions before ending your response.'
             : '');
           await resetTerminal();
           for (let continuation = 0; ; continuation++) {
@@ -216,6 +215,7 @@ const useChat = ({
               apiKey: cfg.apiKey,
               baseUrl: cfg.baseUrl,
               system: responseSystem,
+              disableThinking: !hasReferenceImages,
               messages: continuation === 0 ? requestMessages : [
                 ...requestMessages,
                 { role: 'assistant', content: contentAccumulator },

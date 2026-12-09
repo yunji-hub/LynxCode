@@ -1,3 +1,4 @@
+import { referenceImages } from '~/utils/referenceImages';
 /*
  * @ts-nocheck
  * Preventing TS checks with files presented in the video for a better presentation.
@@ -362,12 +363,12 @@ export const ChatImpl = memo(
     };
 
     const sendMessage = async (_event: React.UIEvent, messageInput?: string, isCreate?: boolean, imgs?: any) => {
-      const _input = messageInput || input;
+      const imgsData = referenceImages(imgs || imageDataList || []);
+      const _input = messageInput || input || (imgsData.length ? t('chat.generateFromReference') : '');
       if (_input.length === 0 || isLoading) {
         return;
       }
 
-      const imgsData: any = imgs || imageDataList || [];
 
       if (workbenchStore.buildComplete.get() && chatStarted) {
         toast.error(t('chat.buildError'), toastConfigNone);
@@ -674,7 +675,7 @@ export const ChatImpl = memo(
             workbenchStore.showWorkbench.set(false);
           }
           if (userImages && userImages.length > 0) {
-            setImageDataList([...imageDataList, userImages]);
+            setImageDataList((previous) => referenceImages([...previous, userImages]));
           }
         },
 
@@ -813,7 +814,7 @@ export const ChatImpl = memo(
           enhancePrompt(input, (input) => {
             setInput(input);
             scrollTextArea();
-          });
+          }, imageDataList);
         }}
         handlerExample={handlerExample}
         uploadedFiles={uploadedFiles}

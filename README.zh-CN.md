@@ -39,6 +39,10 @@ Windows x64 安装包：[GitHub Releases](https://github.com/yunji-hub/LynxCode/
 2. 填入该服务商的 API Key（仅存浏览器本地）。
 3. 选择模型。
 
+保存 API Key 后会自动读取服务商模型目录；可点击“刷新模型列表”重新获取，也可直接填写“自定义模型 ID”。请求失败或未配置密钥时可能显示默认列表，列表不代表账号一定有调用权限。Ollama、LMStudio 需要先在服务商设置中启用并启动本地服务。
+
+参考图上传限制与还原说明见[使用指南](documentation/USER_GUIDE.zh-CN.md)。
+
 API Key 和模型配置保存在 IndexedDB，并保留 localStorage 副本。模型请求直接向配置的接口发送对话及附图；项目命令和文件会发给执行服务。浏览器存储不是加密密钥保险库。模型可用性、图片支持及浏览器 CORS 访问取决于实际接口。
 
 ## 快速开始（本地开发）

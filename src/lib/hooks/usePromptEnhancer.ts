@@ -1,3 +1,4 @@
+import { referenceImageInstructions } from '~/utils/referenceImages';
 import { useState, useEffect } from 'react';
 import { createScopedLogger } from '~/utils/logger';
 import { streamChat } from '~/lib/llm';
@@ -22,7 +23,7 @@ export function usePromptEnhancer() {
     setPromptEnhanced(false);
   };
 
-  const enhancePrompt = async (input: string, setInput: (value: string) => void) => {
+  const enhancePrompt = async (input: string, setInput: (value: string) => void, images: string[] = []) => {
     setEnhancingPrompt(true);
     setPromptEnhanced(false);
     const originalInput = input;
@@ -38,8 +39,9 @@ export function usePromptEnhancer() {
         model: cfg.model,
         apiKey: cfg.apiKey,
         baseUrl: cfg.baseUrl,
-        system: `${enhancePromptSystem}\n${/\p{Script=Han}/u.test(input) ? 'The original request contains Chinese requirements. Write the enhanced prompt in Chinese, including all headings and explanations.' : 'Use the same natural language as the original request; for English input, write the entire enhanced prompt in English.'}`,
-        messages: [{ role: 'user', content: input }],
+        system: `${enhancePromptSystem}${images.length ? referenceImageInstructions + '\nEnhance the request only. Preserve the reference design; do not invent sections or a different visual style.' : ''}\n${/\p{Script=Han}/u.test(input) ? 'The original request contains Chinese requirements. Write the enhanced prompt in Chinese, including all headings and explanations.' : 'Use the same natural language as the original request; for English input, write the entire enhanced prompt in English.'}`,
+        messages: [{ role: 'user', content: input, images }],
+        disableThinking: images.length === 0,
       });
 
       if (!response.body) throw new Error('No response body');

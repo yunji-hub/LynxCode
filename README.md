@@ -37,6 +37,10 @@ Open **Settings → Providers** in the app, then:
 2. Enter its API key (stored locally in your browser).
 3. Select a model.
 
+Saving an API key fetches the provider model catalog. Use “Refresh models” to reload it, or enter a custom model ID directly. A missing key or failed request may leave the default list visible; listed models are not a guarantee of account access. Enable Ollama or LMStudio in provider settings and start the local server before fetching its installed models.
+
+See [reference-image generation](documentation/USER_GUIDE.md#generate-from-reference-images) for upload limits and fidelity guidance.
+
 API keys and model settings are persisted in IndexedDB with localStorage copies. Model requests send conversation content and attached images directly to the configured endpoint; project commands and files are sent to the execution service. Browser storage is not an encrypted secrets vault. Model availability, image support and browser CORS access depend on the endpoint.
 
 ## Quick Start (Local Development)
