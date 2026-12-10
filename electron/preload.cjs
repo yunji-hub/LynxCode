@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 工作目录
   getWorkingDir: () => ipcRenderer.invoke('fs:get-working-dir'),
+  getProjectDir: (siteUUID) => ipcRenderer.invoke('fs:get-project-dir', siteUUID),
+  openProjectDir: (siteUUID) => ipcRenderer.invoke('fs:open-project-dir', siteUUID),
   setWorkingDir: (dir) => ipcRenderer.invoke('fs:set-working-dir', dir),
   selectDirectory: () => ipcRenderer.invoke('dialog:select-directory'),
 

@@ -19,6 +19,8 @@ export interface ElectronAPI {
   isElectron: boolean;
   setTheme: (theme: 'dark' | 'light') => Promise<void>;
   getWorkingDir: () => Promise<string>;
+  getProjectDir: (siteUUID: string) => Promise<string>;
+  openProjectDir: (siteUUID: string) => Promise<void>;
   /** 把渲染层保存的工作目录同步给主进程（写入 config.json） */
   setWorkingDir: (dir: string) => Promise<string>;
   selectDirectory: () => Promise<string | null>;

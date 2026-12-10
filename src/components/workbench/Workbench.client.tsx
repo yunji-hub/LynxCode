@@ -23,6 +23,7 @@ import { classNames } from '~/utils/classNames';
 import { cubicEasingFn } from '~/utils/easings';
 import { renderLogger } from '~/utils/logger';
 import { EditorPanel } from './EditorPanel';
+import { ProjectLocation } from './ProjectLocation';
 import { Preview } from './Preview';
 import useViewport from '~/lib/hooks';
 import { throttle, debounce, uniqueId } from 'lodash';
@@ -121,6 +122,7 @@ export const Workbench = memo(({ chatStarted, isStreaming }: WorkspaceProps) => 
   const onceRef2 = useRef<boolean>(false);
 
   const previews = useStore(workbenchStore.previews);
+  const currentSiteUUID = useStore(workbenchStore.site_uuid);
   const showWorkbench = useStore(workbenchStore.showWorkbench);
   const selectedFile = useStore(workbenchStore.selectedFile);
   const currentDocument = useStore(workbenchStore.currentDocument);
@@ -571,6 +573,7 @@ export const Workbench = memo(({ chatStarted, isStreaming }: WorkspaceProps) => 
         >
           <div className="absolute inset-0 px-0 lg:pr-0">
             <div className="h-full flex flex-col bg-kiwi-elements-background-depth-2 border border-t-0 border-kiwi-elements-borderColor shadow-sm overflow-hidden">
+              <ProjectLocation siteUUID={currentSiteUUID} />
               <div className="flex items-center px-3 py-2 border-b border-kiwi-elements-borderColor">
                 <Slider selected={selectedView} options={sliderOptions} setSelected={setSelectedView} />
                 <div className="ml-auto" />

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Dropdown } from 'antd';
+import { toast } from 'react-toastify';
+import { electronAPI } from '~/lib/electronBridge';
 import { useTranslation } from 'react-i18next';
 import * as Dialog from '@radix-ui/react-dialog';
 
@@ -20,6 +22,7 @@ interface MoreTreeListProps {
 
 const MoreTreeList: React.FC<MoreTreeListProps> = ({ uuid, setHoverUUID, hoverUUUIDTimeout, onRename, onDelete }) => {
   const { t } = useTranslation();
+  const [projectPath, setProjectPath] = useState('');
 
   const items = [
     {
@@ -69,6 +72,39 @@ const MoreTreeList: React.FC<MoreTreeListProps> = ({ uuid, setHoverUUID, hoverUU
       key: 'delete',
     },
   ];
+  // Resolve through the desktop bridge without opening or loading the project.
+  const menuItems = [items[1], items[0]];
+  if (electronAPI) {
+    menuItems.push(
+      {
+        key: 'copy-project-path',
+        label: (
+            <div title={projectPath || undefined} className="flex items-center gap-[8px] text-[14px] text-[#000] dark:text-[#fff]" onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              void electronAPI.getProjectDir(uuid).then((dir) => navigator.clipboard.writeText(dir))
+                .catch(() => toast.error(t('projectLocation.failed')));
+            }}>
+              <span className="i-ph:copy-simple text-[16px]" />
+              <span>{t('projectLocation.copyProject')}</span>
+            </div>
+        ),
+      },
+      {
+        key: 'open-project-folder',
+        label: (
+          <div className="flex items-center gap-[8px] text-[14px] text-[#000] dark:text-[#fff]" onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void electronAPI.openProjectDir(uuid).catch(() => toast.error(t('projectLocation.failed')));
+          }}>
+            <span className="i-ph:folder-open text-[16px]" />
+            <span>{t('projectLocation.openProject')}</span>
+          </div>
+        ),
+      },
+    );
+  }
 
   /**
    * {items.map((item) => (
@@ -103,12 +139,14 @@ const MoreTreeList: React.FC<MoreTreeListProps> = ({ uuid, setHoverUUID, hoverUU
 
   return (
     <Dropdown
-      menu={{ items }}
+      menu={{ items: menuItems }}
       placement="bottomLeft"
       mouseEnterDelay={0.1}
       mouseLeaveDelay={0.3} // 0.3 秒内不关闭
       onOpenChange={(open, info) => {
         if (open) {
+          setProjectPath('');
+          void electronAPI?.getProjectDir(uuid).then(setProjectPath).catch(() => setProjectPath(''));
           clearTimeout(hoverUUUIDTimeout.current);
           setHoverUUID(uuid);
           chatStore.setKey('openMenu', true);

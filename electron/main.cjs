@@ -3,7 +3,7 @@
  * - 通过自定义 app:// 协议加载 dist（解决 file:// 下 ES module 的 CORS 问题）
  * - IPC：工作目录选择 / 写文件 / 执行 npm 命令（流式输出）
  */
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, nativeTheme, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const fs = require('node:fs').promises;
@@ -181,6 +181,13 @@ app.whenReady().then(async () => {
 
   // —— 工作目录 ——
   ipcMain.handle('fs:get-working-dir', async () => workingDir || defaultWorkingDir());
+  ipcMain.handle('fs:get-project-dir', async (_e, siteUUID) => projectDirOf(siteUUID));
+  ipcMain.handle('fs:open-project-dir', async (_e, siteUUID) => {
+    const dir = projectDirOf(siteUUID);
+    await fs.access(dir);
+    const error = await shell.openPath(dir);
+    if (error) throw new Error(error);
+  });
 
   // 渲染层（IndexedDB 中的工作目录）同步给主进程，保证落盘 / 执行命令使用同一目录
   ipcMain.handle('fs:set-working-dir', async (_e, dir) => {

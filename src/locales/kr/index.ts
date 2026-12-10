@@ -1,4 +1,5 @@
 export default {
+  projectLocation: { copyProject: '프로젝트 경로 복사', openProject: '프로젝트 폴더 열기', label: '프로젝트 폴더:', copy: '경로 복사', open: '폴더 열기', failed: '작업에 실패했습니다. 저장 후 다시 시도하세요.' },
   documentTitle: 'Lynx-중국어 말하기, 앱 만들기 - AI 코드 원클릭 생성 플랫폼',
   documentDescription:
     'Lynx는 대화를 통해 소프트웨어를 개발하는 세계 선두의 AI 자동화 개발 플랫폼으로, 코딩 경험 없이 자연어 설명을 통해 자동으로 완전한 애플리케이션을 생성할 수 있습니다. 마이크로 프로그램, 앱, 웹앱 원클릭 자동 생성! 효율적이고 편리하며 프로그램 개발이 이렇게 간단했던 적이 없습니다.',

@@ -1,4 +1,5 @@
 export default {
+  projectLocation: { copyProject: 'プロジェクトのパスをコピー', openProject: 'プロジェクトフォルダーを開く', label: 'プロジェクトフォルダー：', copy: 'パスをコピー', open: 'フォルダーを開く', failed: '操作に失敗しました。保存後に再試行してください。' },
   documentTitle: 'Lynx-日本語で誰でも簡単にアプリ開発',
   documentDescription:
     'lynxcodeは対話形式でソフトウェアを開発できる世界最先端のAI自動開発プラットフォームです。コーディング経験は不要で、対話形式で簡単にミニアプリ、スマートフォンアプリ、Webアプリを作成できます。開発をもっと速く、もっと簡単に。',

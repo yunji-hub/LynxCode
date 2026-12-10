@@ -70,10 +70,10 @@ export const Menu = () => {
   const pageSize = 15;
   const [isLoading, setIsLoading] = useState(false);
   const [autoLoadCount, setAutoLoadCount] = useState(0); // 自动加载次数
+  const historyRequest = useRef(0);
 
   const loadEntries = async () => {
-    if (isLoading) return;
-
+    const request = ++historyRequest.current;
     setIsLoading(true);
     try {
       if (db) {
@@ -108,6 +108,7 @@ export const Menu = () => {
             createTime: item.timestamp || item.createTime,
           }));
 
+        if (request !== historyRequest.current) return;
         setList(list as any);
         setTotalItems(list.length);
         setTotalPages(1);
@@ -117,12 +118,13 @@ export const Menu = () => {
         setTotalPages(0);
       }
     } catch (error) {
+      if (request !== historyRequest.current) return;
       console.error('loadEntries error', error);
       setList([]);
       setTotalItems(0);
       setTotalPages(0);
     } finally {
-      setIsLoading(false);
+      if (request === historyRequest.current) setIsLoading(false);
     }
   };
 
@@ -159,9 +161,6 @@ export const Menu = () => {
     maxRef.current = false;
     if (!chat.openMenu) {
       setCurrentPage(1);
-      setList([]);
-      setTotalItems(0);
-      setTotalPages(0);
     }
     setOpen(chat.openMenu);
   }, [chat.openMenu]);
@@ -173,9 +172,6 @@ export const Menu = () => {
   useEffect(() => {
     if (open) {
       setCurrentPage(1);
-      setList([]);
-      setTotalItems(0);
-      setTotalPages(0);
       loadEntries();
       loadProjectViewLimit();
     }
@@ -184,10 +180,6 @@ export const Menu = () => {
   useEffect(() => {
     if (open) {
       setCurrentPage(1);
-      setList([]);
-      setTotalItems(0);
-      setTotalPages(0);
-      setIsLoading(false);
       loadEntries();
     }
   }, [searchValue]);
@@ -316,6 +308,7 @@ export const Menu = () => {
           <h6 className="px-[12px] leading-[20px]">{t('drawerMenuLeft.chatsRecord')}</h6>
         </div>
         <div className="flex-1 overflow-auto pl-4 pr-4 pb-5" ref={menuRef}>
+          {isLoading && <div role="status" className="p-3"><span className="i-svg-spinners:180-ring inline-block w-4 h-4" /></div>}
           {list.length === 0 && !isLoading && (
             <div className="pl-2 h-full text-kiwi-elements-textTertiary">
               {/* 无数据记录 */}
