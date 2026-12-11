@@ -1,0 +1,15 @@
+.action {
+  background: transparent;
+  color: var(--kiwi-elements-textPrimary);
+  border: 1px solid transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--kiwi-elements-background-depth-3);
+    border-color: var(--kiwi-elements-borderColor);
+  }
+
+  &:active {
+    background: var(--kiwi-elements-background-depth-4);
+  }
+}

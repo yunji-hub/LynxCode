@@ -23,6 +23,7 @@ interface MoreTreeListProps {
 const MoreTreeList: React.FC<MoreTreeListProps> = ({ uuid, setHoverUUID, hoverUUUIDTimeout, onRename, onDelete }) => {
   const { t } = useTranslation();
   const [projectPath, setProjectPath] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const items = [
     {
@@ -83,6 +84,12 @@ const MoreTreeList: React.FC<MoreTreeListProps> = ({ uuid, setHoverUUID, hoverUU
               event.preventDefault();
               event.stopPropagation();
               void electronAPI.getProjectDir(uuid).then((dir) => navigator.clipboard.writeText(dir))
+                .then(() => {
+                  toast.success(t('projectLocation.copied'));
+                  setMenuOpen(false);
+                  clearTimeout(hoverUUUIDTimeout.current);
+                  setHoverUUID(null);
+                })
                 .catch(() => toast.error(t('projectLocation.failed')));
             }}>
               <span className="i-ph:copy-simple text-[16px]" />
@@ -139,11 +146,13 @@ const MoreTreeList: React.FC<MoreTreeListProps> = ({ uuid, setHoverUUID, hoverUU
 
   return (
     <Dropdown
+      open={menuOpen}
       menu={{ items: menuItems }}
       placement="bottomLeft"
       mouseEnterDelay={0.1}
       mouseLeaveDelay={0.3} // 0.3 秒内不关闭
       onOpenChange={(open, info) => {
+        setMenuOpen(open);
         if (open) {
           setProjectPath('');
           void electronAPI?.getProjectDir(uuid).then(setProjectPath).catch(() => setProjectPath(''));

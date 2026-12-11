@@ -1,5 +1,5 @@
 export default {
-  projectLocation: { copyProject: 'Copy project path', openProject: 'Open project folder', label: 'Project folder:', copy: 'Copy path', open: 'Open folder', failed: 'Operation failed. Check that the project is saved and try again.' },
+  projectLocation: { copied: 'Path copied', copyProject: 'Copy project path', openProject: 'Open project folder', label: 'Project folder:', copy: 'Copy path', open: 'Open folder', failed: 'Operation failed. Check that the project is saved and try again.' },
   generationActions: { openWorkbench: 'Click to open Workbench', create: 'Create', run: 'Run command', start: 'Start application', database: 'Run database processing', unsupported: 'Unsupported action: {{type}}', missingType: 'missing type' },
   tyCloudTitle: 'Tianyi Cloud - link phone number',
   projectViewLimit: { title: 'Project viewing limit reached', subTitle: 'Upgrade to view more projects', levelUp: 'Upgrade', levelUpTag: 'Full-stack capabilities' },

@@ -1,5 +1,5 @@
 export default {
-  projectLocation: { copyProject: '复制项目路径', openProject: '打开项目文件夹', label: '项目目录：', copy: '复制路径', open: '打开文件夹', failed: '操作失败，请确认项目已保存并重试' },
+  projectLocation: { copied: '路径已复制', copyProject: '复制项目路径', openProject: '打开项目文件夹', label: '项目目录：', copy: '复制路径', open: '打开文件夹', failed: '操作失败，请确认项目已保存并重试' },
   generationActions: { openWorkbench: '点击打开工作台', create: '创建', run: '运行命令', start: '启动应用', database: '执行数据库处理', unsupported: '不支持的操作：{{type}}', missingType: '缺少类型' },
   pageNavigation: { history: '历史记录', workbench: '工作台', language: '语言', untitled: '未命名项目', minimize: '最小化', maximize: '最大化', restore: '还原', close: '关闭' },
   documentTitle: 'Lynx-说中文做应用-AI代码一键生成平台',

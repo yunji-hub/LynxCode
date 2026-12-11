@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { electronAPI } from '~/lib/electronBridge';
 import { useStore } from '@nanostores/react';
 import { workspaceDirStore } from '~/lib/stores/workspaceDir';
+import styles from './ProjectLocation.module.scss';
 
 export function ProjectLocation({ siteUUID }: { siteUUID: string | null }) {
   const { t } = useTranslation();
@@ -28,8 +29,8 @@ export function ProjectLocation({ siteUUID }: { siteUUID: string | null }) {
       <span aria-hidden="true" className="i-ph:folder-simple-duotone w-4 h-4 shrink-0" />
       <span className="sr-only">{t('projectLocation.label')}</span>
       <span className="truncate select-text flex-1 min-w-0 leading-6" title={location}>{location}</span>
-      <button type="button" title={t('projectLocation.copy')} aria-label={t('projectLocation.copy')} className="shrink-0 flex items-center justify-center w-7 h-7 rounded-md hover:bg-kiwi-elements-background-depth-3 hover:text-kiwi-elements-textPrimary transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { void navigator.clipboard.writeText(location).catch(() => toast.error(t('projectLocation.failed'))); }}><span aria-hidden="true" className="i-ph:copy-simple w-4 h-4" /></button>
-      <button type="button" title={t('projectLocation.open')} aria-label={t('projectLocation.open')} className="shrink-0 flex items-center justify-center w-7 h-7 rounded-md hover:bg-kiwi-elements-background-depth-3 hover:text-kiwi-elements-textPrimary transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { void electronAPI?.openProjectDir(siteUUID).catch(() => toast.error(t('projectLocation.failed'))); }}><span aria-hidden="true" className="i-ph:folder-open w-4 h-4" /></button>
+      <button type="button" title={t('projectLocation.copy')} aria-label={t('projectLocation.copy')} className={`${styles.action} shrink-0 flex items-center justify-center w-7 h-7 rounded-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2`} onClick={() => { void navigator.clipboard.writeText(location).then(() => toast.success(t('projectLocation.copied'))).catch(() => toast.error(t('projectLocation.failed'))); }}><span aria-hidden="true" className="i-ph:copy-simple w-4 h-4" /></button>
+      <button type="button" title={t('projectLocation.open')} aria-label={t('projectLocation.open')} className={`${styles.action} shrink-0 flex items-center justify-center w-7 h-7 rounded-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2`} onClick={() => { void electronAPI?.openProjectDir(siteUUID).catch(() => toast.error(t('projectLocation.failed'))); }}><span aria-hidden="true" className="i-ph:folder-open w-4 h-4" /></button>
     </div>
   );
 }
