@@ -51,6 +51,28 @@ await fs.symlink('bin/npm', path.join(runtime, 'npm')).catch(error => { if (erro
 await fs.symlink('bin/npx', path.join(runtime, 'npx')).catch(error => { if (error.code !== 'EEXIST') throw error; });
 run('lipo', [path.join(runtime, 'node'), '-verify_arch', machArch]);
 if (process.arch === arch) run(path.join(runtime, 'node'), ['--version']);
+// Prepare Electron explicitly so app-builder cannot substitute its own download URL.
+const electronName = `electron-v33.4.11-darwin-${arch}.zip`;
+const electronZip = path.join(work, electronName);
+const electronChecksums = path.join(work, 'electron-SHASUMS256.txt');
+const mirror = process.env.ELECTRON_MIRROR || 'https://github.com/electron/electron/releases/download/';
+const versionDirectory = process.env.ELECTRON_MIRROR ? (process.env.ELECTRON_CUSTOM_DIR || 'v33.4.11') : 'v33.4.11';
+const electronBase = `${mirror.replace(/\/+$/, '')}/${versionDirectory}/`;
+console.log(`Electron source: ${electronBase}${electronName}`);
+run('curl', ['--fail', '--location', '--retry', '3', '--output', electronChecksums, electronBase + 'SHASUMS256.txt']);
+const electronExpected = (await fs.readFile(electronChecksums, 'utf8')).split('\n').find(line => line.trim().endsWith(electronName))?.split(/\s+/)[0];
+if (!electronExpected) throw new Error('Electron checksum entry missing');
+const electronHash = async () => crypto.createHash('sha256').update(await fs.readFile(electronZip)).digest('hex');
+if (await electronHash().catch(() => '') !== electronExpected) {
+  run('curl', ['--fail', '--location', '--retry', '3', '--output', electronZip, electronBase + electronName]);
+}
+if (await electronHash() !== electronExpected) throw new Error('Electron download checksum mismatch');
+const electronDist = path.join(work, `electron-darwin-${arch}`);
+await fs.rm(electronDist, { recursive: true, force: true });
+await fs.mkdir(electronDist, { recursive: true });
+run('ditto', ['-x', '-k', electronZip, electronDist]);
+await fs.access(path.join(electronDist, 'Electron.app/Contents/MacOS/Electron'));
+run('lipo', [path.join(electronDist, 'Electron.app/Contents/MacOS/Electron'), '-verify_arch', machArch]);
 npm(['run', 'build']);
 await fs.rm(stage, { recursive: true, force: true });
 await fs.mkdir(stage, { recursive: true });
@@ -60,11 +82,7 @@ await fs.copyFile(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
 await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: 'lynxcode', version: '0.1.0', private: true, main: 'electron/main.cjs', description: 'LynxCode AI website builder', author: 'AI Website Builder Contributors', license: 'MIT' }));
 const config = {
   appId: 'com.lynxcode.websitebuilder', productName: 'LynxCode', electronVersion: '33.4.11', asar: true, npmRebuild: false,
-  // Pass download options explicitly: app-builder may not read ELECTRON_MIRROR.
-  electronDownload: {
-    mirror: process.env.ELECTRON_MIRROR || 'https://github.com/electron/electron/releases/download/',
-    customDir: process.env.ELECTRON_MIRROR ? (process.env.ELECTRON_CUSTOM_DIR || 'v33.4.11') : 'v33.4.11',
-  },
+  electronDist,
   directories: { app: stage, output: release, buildResources: path.join(root, 'electron/build') },
   files: ['dist/**/*', 'electron/**/*', 'package.json', 'LICENSE'],
   extraResources: [
