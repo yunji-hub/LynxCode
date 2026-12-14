@@ -1,4 +1,36 @@
 let enabled = false;
+// Report preview errors through the existing workbench error protocol.
+let lastPreviewError = '';
+function reportPreviewError(message, stack = '') {
+  const text = String(message || 'Preview error').slice(0, 16000);
+  const details = String(stack || text).slice(0, 24000);
+  if (details === lastPreviewError) return;
+  lastPreviewError = details;
+  parent.postMessage({ type: 'iframe_runtime_error', error: { message: text, stack: details } }, '*');
+}
+window.addEventListener('error', event => {
+  if (event.message) reportPreviewError(event.message, event.error?.stack || `${event.message}\n${event.filename || ''}:${event.lineno || 0}:${event.colno || 0}`);
+});
+window.addEventListener('unhandledrejection', event => {
+  reportPreviewError(event.reason?.message || String(event.reason), event.reason?.stack);
+});
+const watchedOverlays = new WeakSet();
+function captureViteOverlay() {
+  document.querySelectorAll('vite-error-overlay').forEach(overlay => {
+    const shadow = overlay.shadowRoot;
+    if (!shadow) return;
+    const title = shadow.querySelector('.message')?.textContent || 'Vite compilation error';
+    const details = ['.message', '.file', '.frame', '.stack'].map(selector => shadow.querySelector(selector)?.textContent || '').filter(Boolean).join('\n');
+    if (details) reportPreviewError(title, details);
+    if (!watchedOverlays.has(shadow)) {
+      watchedOverlays.add(shadow);
+      new MutationObserver(captureViteOverlay).observe(shadow, { childList: true, subtree: true, characterData: true });
+    }
+  });
+}
+new MutationObserver(captureViteOverlay).observe(document.documentElement, { childList: true, subtree: true });
+customElements.whenDefined('vite-error-overlay').then(captureViteOverlay);
+captureViteOverlay();
 const originals = new Map();
 const selector = '[data-plugin-component-unique-id]';
 function find(id) { return [...document.querySelectorAll(selector)].find(el => el.getAttribute('data-plugin-component-unique-id') === id); }
