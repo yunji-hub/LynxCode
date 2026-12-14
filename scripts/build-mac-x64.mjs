@@ -60,6 +60,11 @@ await fs.copyFile(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
 await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: 'lynxcode', version: '0.1.0', private: true, main: 'electron/main.cjs', description: 'LynxCode AI website builder', author: 'AI Website Builder Contributors', license: 'MIT' }));
 const config = {
   appId: 'com.lynxcode.websitebuilder', productName: 'LynxCode', electronVersion: '33.4.11', asar: true, npmRebuild: false,
+  // Pass download options explicitly: app-builder may not read ELECTRON_MIRROR.
+  electronDownload: {
+    mirror: process.env.ELECTRON_MIRROR || 'https://github.com/electron/electron/releases/download/',
+    customDir: process.env.ELECTRON_MIRROR ? (process.env.ELECTRON_CUSTOM_DIR || 'v33.4.11') : 'v33.4.11',
+  },
   directories: { app: stage, output: release, buildResources: path.join(root, 'electron/build') },
   files: ['dist/**/*', 'electron/**/*', 'package.json', 'LICENSE'],
   extraResources: [
