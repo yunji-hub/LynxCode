@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (process.platform !== 'darwin') throw new Error('Run this script on macOS.');
 const test = process.argv.includes('--test-package');
 const arch = process.argv.includes('--arm64') ? 'arm64' : 'x64';
+const machArch = arch === 'x64' ? 'x86_64' : 'arm64';
 const identity = process.env.CSC_NAME?.replace(/^Developer ID Application:\s*/, '');
 const appDirectory = arch === 'x64' ? 'mac' : 'mac-arm64';
 if (!test && !process.env.CSC_NAME) throw new Error('Set CSC_NAME to your Developer ID Application identity, or use --test-package for local testing.');
@@ -48,7 +49,7 @@ await fs.copyFile(path.join(runtime, 'bin', 'node'), path.join(runtime, 'node'))
 await fs.chmod(path.join(runtime, 'node'), 0o755);
 await fs.symlink('bin/npm', path.join(runtime, 'npm')).catch(error => { if (error.code !== 'EEXIST') throw error; });
 await fs.symlink('bin/npx', path.join(runtime, 'npx')).catch(error => { if (error.code !== 'EEXIST') throw error; });
-run('lipo', ['-verify_arch', arch, path.join(runtime, 'node')]);
+run('lipo', [path.join(runtime, 'node'), '-verify_arch', machArch]);
 if (process.arch === arch) run(path.join(runtime, 'node'), ['--version']);
 npm(['run', 'build']);
 await fs.rm(stage, { recursive: true, force: true });
@@ -83,8 +84,8 @@ const resources = path.join(release, appDirectory, 'LynxCode.app', 'Contents', '
 await fs.access(path.join(resources, 'editor/node_modules/@babel/parser/package.json'));
 await fs.access(path.join(resources, 'runtime/lib/node_modules/npm/bin/npm-cli.js'));
 run(process.arch === arch ? path.join(resources, 'runtime/node') : process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(path.join(resources, 'editor/editor-plugin.mjs')).href)}); console.log('Packaged editor dependencies verified');`]);
-run('lipo', ['-verify_arch', arch, path.join(resources, 'runtime/node')]);
-run('lipo', ['-verify_arch', arch, path.join(release, appDirectory, 'LynxCode.app/Contents/MacOS/LynxCode')]);
+run('lipo', [path.join(resources, 'runtime/node'), '-verify_arch', machArch]);
+run('lipo', [path.join(release, appDirectory, 'LynxCode.app/Contents/MacOS/LynxCode'), '-verify_arch', machArch]);
 if (process.arch !== arch) console.log('Cross-build: dependency import checked with host Node. Runtime testing on the target architecture is still required.');
 if (!test) {
   run('xcrun', ['stapler', 'validate', path.join(release, appDirectory, 'LynxCode.app')]);
