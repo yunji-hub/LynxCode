@@ -1,0 +1,73 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+if (process.platform !== 'darwin') throw new Error('Run this script on macOS.');
+const test = process.argv.includes('--test-package');
+if (!test && !process.env.CSC_NAME) throw new Error('Set CSC_NAME to your Developer ID Application identity, or use --test-package for local testing.');
+if (!test && !process.env.APPLE_KEYCHAIN_PROFILE && !(process.env.APPLE_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD && process.env.APPLE_TEAM_ID) && !(process.env.APPLE_API_KEY && process.env.APPLE_API_KEY_ID && process.env.APPLE_API_ISSUER)) throw new Error('Configure Apple notarization credentials before making a distribution package.');
+const release = path.join(root, '.release');
+const work = path.join(release, 'mac-build');
+const stage = path.join(work, 'app');
+const editor = path.join(work, 'editor');
+const tools = path.join(work, 'tools');
+function run(command, args, cwd = root) {
+  const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: process.env });
+  if (result.error || result.status !== 0) throw result.error || new Error(`${command} failed (${result.status})`);
+}
+await fs.mkdir(work, { recursive: true });
+for (const dir of [editor, tools]) {
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
+}
+run('npm', ['install', '--prefix', tools, '--no-audit', '--no-fund', 'electron-builder@26.0.12']);
+run('npm', ['install', '--prefix', editor, '--no-audit', '--no-fund', '@babel/parser@7.28.5']);
+for (const file of ['editor-plugin.mjs', 'editor-runtime.js', 'source-patches.mjs']) await fs.copyFile(path.join(root, 'exec-service', file), path.join(editor, file));
+const archiveName = 'node-v22.17.1-darwin-x64.tar.gz';
+const archive = path.join(work, archiveName);
+run('curl', ['--fail', '--location', '--retry', '3', '--output', archive, `https://nodejs.org/dist/v22.17.1/${archiveName}`]);
+const sums = path.join(work, 'SHASUMS256.txt');
+run('curl', ['--fail', '--location', '--retry', '3', '--output', sums, 'https://nodejs.org/dist/v22.17.1/SHASUMS256.txt']);
+const expected = (await fs.readFile(sums, 'utf8')).split('\n').find(line => line.trim().endsWith(archiveName))?.split(/\s+/)[0];
+if (!expected || crypto.createHash('sha256').update(await fs.readFile(archive)).digest('hex') !== expected) throw new Error('Node download checksum mismatch');
+run('tar', ['-xzf', archive, '-C', work]);
+const runtime = path.join(work, 'node-v22.17.1-darwin-x64');
+// The desktop process prepends resources/runtime to PATH.
+await fs.copyFile(path.join(runtime, 'bin', 'node'), path.join(runtime, 'node'));
+await fs.chmod(path.join(runtime, 'node'), 0o755);
+await fs.symlink('bin/npm', path.join(runtime, 'npm')).catch(error => { if (error.code !== 'EEXIST') throw error; });
+await fs.symlink('bin/npx', path.join(runtime, 'npx')).catch(error => { if (error.code !== 'EEXIST') throw error; });
+run(path.join(runtime, 'node'), ['--version']);
+run('npm', ['run', 'build']);
+await fs.rm(stage, { recursive: true, force: true });
+await fs.mkdir(stage, { recursive: true });
+for (const dir of ['dist', 'electron']) await fs.cp(path.join(root, dir), path.join(stage, dir), { recursive: true });
+for (const file of ['stats.html', 'stats.html.gz']) await fs.rm(path.join(stage, 'dist', file), { force: true });
+await fs.copyFile(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
+await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: 'lynxcode', version: '0.1.0', private: true, main: 'electron/main.cjs', description: 'LynxCode AI website builder', author: 'AI Website Builder Contributors', license: 'MIT' }));
+const config = {
+  appId: 'com.lynxcode.websitebuilder', productName: 'LynxCode', electronVersion: '33.4.11', asar: true, npmRebuild: false,
+  directories: { app: stage, output: release, buildResources: path.join(root, 'electron/build') },
+  files: ['dist/**/*', 'electron/**/*', 'package.json', 'LICENSE'],
+  extraResources: [{ from: runtime, to: 'runtime' }, { from: editor, to: 'editor' }],
+  mac: { target: [{ target: 'dmg', arch: ['x64'] }], icon: path.join(root, 'electron/build/icon.png'), identity: test ? '-' : process.env.CSC_NAME, hardenedRuntime: !test, notarize: !test, binaries: ['Contents/Resources/runtime/node', 'Contents/Resources/runtime/bin/node'] },
+  artifactName: 'LynxCode-mac-x64-0.1.0.dmg',
+};
+const configPath = path.join(work, 'electron-builder.json');
+if (test) {
+  const entitlements = path.join(work, 'entitlements.test.plist');
+  await fs.writeFile(entitlements, '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>');
+  config.mac.entitlements = entitlements;
+  config.mac.entitlementsInherit = entitlements;
+}
+await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+run(process.execPath, [path.join(tools, 'node_modules/electron-builder/cli.js'), '--config', configPath, '--mac', '--x64', '--publish', 'never']);
+if (!test) {
+  run('xcrun', ['stapler', 'validate', path.join(release, 'mac', 'LynxCode.app')]);
+  run('spctl', ['--assess', '--type', 'execute', '--verbose', path.join(release, 'mac', 'LynxCode.app')]);
+}
+console.log(`Created ${path.join(release, 'LynxCode-mac-x64-0.1.0.dmg')}`);
+if (test) console.log('Local test package only. This package has not been Developer ID signed or notarized.');

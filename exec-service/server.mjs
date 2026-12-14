@@ -284,7 +284,8 @@ const server = http.createServer(async (req, res) => {
         const configName = (await fs.readdir(runDir)).find(name => /^vite\.config\.[cm]?[jt]s$/.test(name));
         const editorConfig = path.join(runDir, '.lynx-editor.config.mjs');
         const configImport = configName ? `import original from './${configName}';` : 'const original = {};';
-        await fs.writeFile(editorConfig, `${configImport}\nimport editor from '/app/editor-plugin.mjs';\nexport default async (env) => { const config = await (typeof original === 'function' ? original(env) : original); return { ...config, plugins: [editor(${JSON.stringify(projectDir)}), ...(config.plugins || [])] }; };`);
+        const editorPluginUrl = new URL('./editor-plugin.mjs', import.meta.url).href;
+        await fs.writeFile(editorConfig, `${configImport}\nimport editor from ${JSON.stringify(editorPluginUrl)};\nexport default async (env) => { const config = await (typeof original === 'function' ? original(env) : original); return { ...config, plugins: [editor(${JSON.stringify(projectDir)}), ...(config.plugins || [])] }; };`);
         runCommand = runCommand.replace(/\s+--config(?:=|\s+)\S+/g, '');
 
         runCommand = runCommand.replace(/\s+--host(?:[= ]+[^\s-]+)?/g, '').replace(/\s+--port[= ]+\d+/g, '').replace(/\s+--strictPort/g, '');
