@@ -14,17 +14,22 @@ const work = path.join(release, 'mac-build');
 const stage = path.join(work, 'app');
 const editor = path.join(work, 'editor');
 const tools = path.join(work, 'tools');
+const npmTool = path.join(work, 'npm');
 function run(command, args, cwd = root) {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: process.env });
   if (result.error || result.status !== 0) throw result.error || new Error(`${command} failed (${result.status})`);
 }
 await fs.mkdir(work, { recursive: true });
-for (const dir of [editor, tools]) {
+for (const dir of [editor, tools, npmTool]) {
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
 }
-run('npm', ['install', '--prefix', tools, '--no-audit', '--no-fund', 'electron-builder@26.0.12']);
-run('npm', ['install', '--prefix', editor, '--no-audit', '--no-fund', '@babel/parser@7.28.5']);
+// Use the same npm version as the bundled runtime, independently of host npm policies.
+run('npm', ['install', '--prefix', npmTool, '--no-audit', '--no-fund', 'npm@10.9.2']);
+const npmCli = path.join(npmTool, 'node_modules/npm/bin/npm-cli.js');
+function npm(args) { run(process.execPath, [npmCli, ...args]); }
+npm(['install', '--prefix', tools, '--no-audit', '--no-fund', 'electron-builder@26.0.12']);
+npm(['install', '--prefix', editor, '--no-audit', '--no-fund', '@babel/parser@7.28.5']);
 for (const file of ['editor-plugin.mjs', 'editor-runtime.js', 'source-patches.mjs']) await fs.copyFile(path.join(root, 'exec-service', file), path.join(editor, file));
 const archiveName = 'node-v22.17.1-darwin-x64.tar.gz';
 const archive = path.join(work, archiveName);
@@ -41,7 +46,7 @@ await fs.chmod(path.join(runtime, 'node'), 0o755);
 await fs.symlink('bin/npm', path.join(runtime, 'npm')).catch(error => { if (error.code !== 'EEXIST') throw error; });
 await fs.symlink('bin/npx', path.join(runtime, 'npx')).catch(error => { if (error.code !== 'EEXIST') throw error; });
 run(path.join(runtime, 'node'), ['--version']);
-run('npm', ['run', 'build']);
+npm(['run', 'build']);
 await fs.rm(stage, { recursive: true, force: true });
 await fs.mkdir(stage, { recursive: true });
 for (const dir of ['dist', 'electron']) await fs.cp(path.join(root, dir), path.join(stage, dir), { recursive: true });
