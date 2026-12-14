@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 
@@ -57,7 +57,12 @@ const config = {
   appId: 'com.lynxcode.websitebuilder', productName: 'LynxCode', electronVersion: '33.4.11', asar: true, npmRebuild: false,
   directories: { app: stage, output: release, buildResources: path.join(root, 'electron/build') },
   files: ['dist/**/*', 'electron/**/*', 'package.json', 'LICENSE'],
-  extraResources: [{ from: runtime, to: 'runtime' }, { from: editor, to: 'editor' }],
+  extraResources: [
+    { from: runtime, to: 'runtime' },
+    { from: path.join(runtime, 'lib/node_modules'), to: 'runtime/lib/node_modules', filter: ['**/*'] },
+    { from: editor, to: 'editor' },
+    { from: path.join(editor, 'node_modules'), to: 'editor/node_modules', filter: ['**/*'] },
+  ],
   mac: { target: [{ target: 'dmg', arch: ['x64'] }], icon: path.join(root, 'electron/build/icon.png'), identity: test ? '-' : process.env.CSC_NAME, hardenedRuntime: !test, notarize: !test, binaries: ['Contents/Resources/runtime/node', 'Contents/Resources/runtime/bin/node'] },
   artifactName: 'LynxCode-mac-x64-0.1.0.dmg',
 };
@@ -70,6 +75,10 @@ if (test) {
 }
 await fs.writeFile(configPath, JSON.stringify(config, null, 2));
 run(process.execPath, [path.join(tools, 'node_modules/electron-builder/cli.js'), '--config', configPath, '--mac', '--x64', '--publish', 'never']);
+const resources = path.join(release, 'mac', 'LynxCode.app', 'Contents', 'Resources');
+await fs.access(path.join(resources, 'editor/node_modules/@babel/parser/package.json'));
+await fs.access(path.join(resources, 'runtime/lib/node_modules/npm/bin/npm-cli.js'));
+run(path.join(resources, 'runtime/node'), ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(path.join(resources, 'editor/editor-plugin.mjs')).href)}); console.log('Packaged editor dependencies verified');`]);
 if (!test) {
   run('xcrun', ['stapler', 'validate', path.join(release, 'mac', 'LynxCode.app')]);
   run('spctl', ['--assess', '--type', 'execute', '--verbose', path.join(release, 'mac', 'LynxCode.app')]);

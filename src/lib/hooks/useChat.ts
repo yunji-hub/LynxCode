@@ -8,6 +8,7 @@ import { toast } from 'react-toastify';
 import { throttle } from 'lodash';
 import { chatStore } from '~/lib/stores/chat';
 import { systemPrompt } from '~/lib/prompts';
+import { normalizeArtifactEnvelope } from '~/utils/normalizeArtifactEnvelope';
 import { streamChat, type ChatMessage } from '~/lib/llm';
 import { llmConfigStore, getLlmConfig } from '~/lib/stores/llmConfig';
 import { isStreaming } from '~/lib/persistence';
@@ -216,7 +217,7 @@ const useChat = ({
           let missingFilesRetries = 0;
           let frontendScopeRetries = 0;
           const hasReferenceImages = requestMessages.some((message) => message.images?.length);
-          const responseSystem = systemPrompt + (hasReferenceImages ? referenceImageInstructions : '') + (newUserMsg.message_type === 'error'
+          const responseSystem = systemPrompt + '\nOutput project changes as literal kiwiArtifact tags containing kiwiAction type="file" filePath="relative/path" tags. Every file needs its own kiwiAction. Never output DSML calls/invoke wrappers, tool-call syntax, or bare file contents. Use this format for both generation and repairs.' + (hasReferenceImages ? referenceImageInstructions : '') + (newUserMsg.message_type === 'error'
             ? `\nFor this repair, write all explanations and kiwiArtifact titles in ${i18n.language.startsWith('zh') ? 'Chinese' : 'English'}, matching the interface language. Preserve the existing language of the generated project's text; do not translate project content unless explicitly requested. Log text and earlier conversation language must not determine the repair explanation or artifact title language.`
             : /\p{Script=Han}/u.test(userText)
             ? '\nThe current user request is Chinese. All prose, progress explanations, artifact titles, and user-facing page text MUST be in Chinese unless reproducing legible reference-image text, whose original language must be preserved. Keep code identifiers and package names unchanged. Do not output English planning commentary. Complete the files and required startup actions before ending your response.'
@@ -246,8 +247,9 @@ const useChat = ({
                 const { done, value } = await readerRef.current.read();
                 if (done) break;
                 contentAccumulator += decoder.decode(value, { stream: true });
-                updateStreamingMessage(contentAccumulator);
+                updateStreamingMessage(normalizeArtifactEnvelope(contentAccumulator));
               }
+              contentAccumulator = normalizeArtifactEnvelope(contentAccumulator);
               if (!/<kiwiArtifact\b[^>]*>/.test(contentAccumulator) || !contentAccumulator.includes('</kiwiArtifact>') || !Object.keys(completedMessageFiles(contentAccumulator)).length) {
                 if (formatRetried) throw new Error('模型没有返回可执行的项目文件，请重新生成。');
                 formatRetried = true;

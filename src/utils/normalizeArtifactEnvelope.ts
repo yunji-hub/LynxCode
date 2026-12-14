@@ -1,10 +1,10 @@
 /** Normalize only the model's alternative artifact envelope; never touch file bodies. */
 export function normalizeArtifactEnvelope(input: string): string {
-  const token = String.raw`<\s*[|｜]\s*DSML\s*[|｜]\s*`;
+  const token = String.raw`<\s*(?:[|｜]\s*)+DSML\s*(?:[|｜]\s*)+`;
   const lastOpen = input.lastIndexOf('<');
   if (lastOpen >= 0) {
     const suffix = input.slice(lastOpen);
-    const compact = suffix.replace(/\s/g, '').replace(/｜/g, '|');
+    const compact = suffix.replace(/\s/g, '').replace(/｜/g, '|').replace(/\|+/g, '|');
     if ('<|DSML|'.startsWith(compact) || (compact.startsWith('<|DSML|') && !suffix.includes('>'))) {
       input = input.slice(0, lastOpen);
     }
