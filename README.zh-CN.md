@@ -1,6 +1,6 @@
 # LynxCode / AI 建站平台
 
-Windows x64 安装包：[GitHub Releases](https://github.com/yunji-hub/LynxCode/releases)。
+Windows x64、macOS Intel 和 Apple Silicon 安装包：[GitHub Releases](https://github.com/yunji-hub/LynxCode/releases)。
 
 [English](./README.md)
 

@@ -2,6 +2,8 @@
 
 [中文文档](./README.zh-CN.md)
 
+Windows x64, macOS Intel and Apple Silicon installers are available from [GitHub Releases](https://github.com/yunji-hub/LynxCode/releases).
+
 An AI-powered website/app generation platform frontend, featuring a visual editor, online terminal, project management, and an AI chat workbench.
 
 > Self-hosted edition with 14 model provider adapters. No account or membership backend is required. Running browser terminal commands and project previews requires the included execution service. Legacy cloud APIs contain compatibility placeholders; hosted publishing and native app packaging are not supplied as working services.

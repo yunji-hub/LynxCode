@@ -1,12 +1,17 @@
 # LynxCode v0.1.0
 
-AI 建站工作台，支持中英文界面、模型配置、代码编辑与项目预览。
+AI 建站工作台，支持中英文界面、自定义模型服务、代码编辑、项目预览和本地项目管理。
 
-下载并运行 LynxCode-windows-x64-setup-0.1.0.exe，在应用设置中配置模型服务及 API Key。源码通过下方 Source code 下载。
+| 系统 | 下载文件 |
+| --- | --- |
+| Windows x64 | [LynxCode-windows-x64-setup-0.1.0.exe](https://github.com/yunji-hub/LynxCode/releases/download/v0.1.0/LynxCode-windows-x64-setup-0.1.0.exe) |
+| macOS Intel | [LynxCode-mac-x64-0.1.0.dmg](https://github.com/yunji-hub/LynxCode/releases/download/v0.1.0/LynxCode-mac-x64-0.1.0.dmg) |
+| macOS Apple Silicon（M 系列） | [LynxCode-mac-arm64-0.1.0.dmg](https://github.com/yunji-hub/LynxCode/releases/download/v0.1.0/LynxCode-mac-arm64-0.1.0.dmg) |
 
-AI website building workbench with Chinese and English interfaces, model configuration, code editing and project previews. Run the Windows x64 installer and configure your provider in settings.
+Windows 用户运行 EXE 安装程序。Mac 用户打开对应芯片的 DMG，将 LynxCode 拖入“应用程序”。安装后在设置中配置模型服务与 API Key。调用在线模型和安装生成项目的依赖需要联网。
 
-验证：28 项独立 Node 回归测试通过。安装包使用维护者提供的现有构建，未从此次发布提交重新构建。
-Validation: 28 standalone Node regression tests passed. The installer is the existing maintainer-provided build, not rebuilt from this publication commit.
+Download the installer matching your operating system and Mac processor. On macOS, open the DMG and drag LynxCode into Applications. Configure your model provider and API key in settings. Online models and project dependency downloads require network access.
 
-Web 执行服务没有内置认证，适用于可信环境。The web execution service has no built-in authentication; use a trusted environment.
+本次包含本地预览路径和历史加载修复、预览错误上报、生成与修复输出格式兼容，以及 Mac x64/arm64 打包支持。
+
+Source code (zip) 和 Source code (tar.gz) 对应此版本标签。源码不包含已打包的安装程序。
