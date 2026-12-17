@@ -78,13 +78,13 @@ await fs.rm(stage, { recursive: true, force: true });
 await fs.mkdir(stage, { recursive: true });
 for (const dir of ['dist', 'electron']) await fs.cp(path.join(root, dir), path.join(stage, dir), { recursive: true });
 for (const file of ['stats.html', 'stats.html.gz']) await fs.rm(path.join(stage, 'dist', file), { force: true });
-await fs.copyFile(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
-await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: 'lynxcode', version: '0.1.0', private: true, main: 'electron/main.cjs', description: 'LynxCode AI website builder', author: 'AI Website Builder Contributors', license: 'MIT' }));
+for (const file of ['LICENSE', 'NOTICE', 'TRADEMARKS.md']) await fs.copyFile(path.join(root, file), path.join(stage, file));
+await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: 'lynxcode', version: '0.1.0', private: true, main: 'electron/main.cjs', description: 'LynxCode AI website builder', author: 'AI Website Builder Contributors', license: 'Apache-2.0' }));
 const config = {
   appId: 'com.lynxcode.websitebuilder', productName: 'LynxCode', electronVersion: '33.4.11', asar: true, npmRebuild: false,
   electronDist,
   directories: { app: stage, output: release, buildResources: path.join(root, 'electron/build') },
-  files: ['dist/**/*', 'electron/**/*', 'package.json', 'LICENSE'],
+  files: ['dist/**/*', 'electron/**/*', 'package.json', 'LICENSE', 'NOTICE', 'TRADEMARKS.md'],
   extraResources: [
     { from: runtime, to: 'runtime' },
     { from: path.join(runtime, 'lib/node_modules'), to: 'runtime/lib/node_modules', filter: ['**/*'] },

@@ -42,7 +42,7 @@ def main():
             for entry in source.infolist():
                 prefix = 'ai-website-builder/'
                 rel = entry.filename[len(prefix):] if entry.filename.startswith(prefix) else entry.filename
-                if rel.startswith(('exec-service/', 'documentation/')) or rel in ('LICENSE', 'README.md', 'README.zh-CN.md', 'nginx.conf'):
+                if rel.startswith(('exec-service/', 'documentation/')) or rel in ('LICENSE', 'NOTICE', 'TRADEMARKS.md', 'README.md', 'README.zh-CN.md', 'nginx.conf'):
                     source.extract(entry, staging)
         container = run('docker', 'create', image)
         try:

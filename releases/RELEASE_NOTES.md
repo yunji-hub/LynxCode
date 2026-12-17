@@ -15,3 +15,9 @@ Download the installer matching your operating system and Mac processor. On macO
 本次包含本地预览路径和历史加载修复、预览错误上报、生成与修复输出格式兼容，以及 Mac x64/arm64 打包支持。
 
 Source code (zip) 和 Source code (tar.gz) 对应此版本标签。源码不包含已打包的安装程序。
+
+## License / 许可
+
+License: Apache-2.0 + Trademark Notice. See LICENSE, NOTICE and TRADEMARKS.md. Only the Windows installer is rebuilt for this license update; existing macOS installers remain unchanged. Third-party components retain their own licenses.
+
+License：Apache-2.0 + 商标声明，详见 LICENSE、NOTICE 和 TRADEMARKS.md。本次只重新构建 Windows 安装包；macOS 既有安装包保持原样，尚未包含此次许可文件更新。第三方组件保留各自许可。

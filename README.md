@@ -84,7 +84,7 @@ Generated project previews use ports `5173–5182`. Compose persists execution f
 
 ## Desktop and development
 
-After building, run `npm run electron`; for development run `npm run electron:dev` alongside Vite. No installer packaging script is included. Docker builds use Node.js 20.
+After building, run `npm run electron`; for development run `npm run electron:dev` alongside Vite. Windows installer preparation is documented in `releases/prepare_windows.py` and `electron-builder.yml`. Docker builds use Node.js 20.
 
 Checks after installing dependencies: `npm run lint`, `npm test`, `npm run build`. Standalone Node tests: `node --test tests/generation-persistence.test.mjs exec-service/preview-leases.test.mjs`.
 
@@ -92,4 +92,4 @@ Contributions should include reproduction steps or validation results, remove se
 
 ## License
 
-[MIT](./LICENSE)
+**License: Apache-2.0 + Trademark Notice.** Software is licensed under [Apache License 2.0](./LICENSE). Project names and logos are subject to the separate [Trademark Notice](./TRADEMARKS.md), which adds no restrictions to the software license. See [NOTICE](./NOTICE) for attribution. Third-party components retain their respective licenses.

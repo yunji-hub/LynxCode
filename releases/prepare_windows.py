@@ -25,13 +25,14 @@ shutil.copytree(frontend, destination)
 (root / 'electron').mkdir(exist_ok=True)
 for name in ['main.cjs', 'preload.cjs', 'command-runtime.cjs', 'preview-command.cjs']:
     shutil.copyfile(Path('electron') / name, root / 'electron' / name)
-shutil.copyfile('LICENSE', root / 'LICENSE')
+for name in ['LICENSE', 'NOTICE', 'TRADEMARKS.md']:
+    shutil.copyfile(name, root / name)
 (root / 'electron' / 'build').mkdir(exist_ok=True)
 shutil.copyfile('electron/build/icon.ico', root / 'electron' / 'build' / 'icon.ico')
 (root / 'package.json').write_text(json.dumps({
     'name': 'lynx-ai-website-builder', 'version': '0.1.0',
     'description': 'Self-hosted AI website builder - local Windows test build',
-    'author': 'AI Website Builder Contributors', 'license': 'MIT',
+    'author': 'AI Website Builder Contributors', 'license': 'Apache-2.0',
     'main': 'electron/main.cjs', 'private': True,
 }, indent=2) + '\n', encoding='utf-8')
 print('Prepared', root)
@@ -39,7 +40,7 @@ print('Prepared', root)
     'sourceCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
     'sourceDirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], text=True).strip()),
     'sourceDiffSha256': hashlib.sha256(subprocess.check_output(['git', 'diff', 'HEAD'])).hexdigest(),
-    'version': '0.1.0', 'frontendSource': 'fresh Docker production build',
+    'version': '0.1.0', 'frontendSource': 'fresh production build supplied with --dist',
 }, indent=2) + '\n', encoding='utf-8')
 
 editor = Path('.release/windows-editor')

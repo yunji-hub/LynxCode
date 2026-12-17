@@ -84,7 +84,7 @@ docker compose up -d --build
 
 ## 桌面与开发
 
-构建后执行 `npm run electron`；开发时在 Vite 运行期间执行 `npm run electron:dev`。仓库未提供安装包打包脚本。Docker 构建使用 Node.js 20。
+构建后执行 `npm run electron`；开发时在 Vite 运行期间执行 `npm run electron:dev`。Windows 安装包准备脚本见 `releases/prepare_windows.py`，打包配置见 `electron-builder.yml`。Docker 构建使用 Node.js 20。
 
 安装依赖后的检查命令：`npm run lint`、`npm test`、`npm run build`。独立 Node 测试：`node --test tests/generation-persistence.test.mjs exec-service/preview-leases.test.mjs`。
 
@@ -92,4 +92,4 @@ docker compose up -d --build
 
 ## License
 
-[MIT](./LICENSE)
+**License：Apache-2.0 + 商标声明。** 软件代码采用 [Apache License 2.0](./LICENSE)。项目名称和 Logo 的使用见独立的[商标声明](./TRADEMARKS.md)，不增加代码许可限制。版权归属见 [NOTICE](./NOTICE)，第三方组件继续遵循各自许可。

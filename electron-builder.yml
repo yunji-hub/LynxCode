@@ -17,6 +17,8 @@ files:
   - electron/build/icon.ico
   - package.json
   - LICENSE
+  - NOTICE
+  - TRADEMARKS.md
   - build-info.json
 extraResources:
   - from: .release/windows-editor
