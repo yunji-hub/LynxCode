@@ -1,18 +1,37 @@
-import * as Select from '@radix-ui/react-select';
+﻿import {useCallback,useEffect,useRef,useState} from 'react';
+import {ConfigProvider,Select,theme} from 'antd';
 
 export function BoundedModelSelect({value,options,onChange,label}:{value:string;options:{value:string;label:string}[];onChange:(value:string)=>void;label:string}){
- return <Select.Root value={value||undefined} onValueChange={onChange}>
-  <Select.Trigger aria-label={label} className="w-full h-9 px-3 text-sm rounded-lg border border-kiwi-elements-borderColor bg-kiwi-elements-prompt-background text-kiwi-elements-textPrimary focus:outline-none focus:ring-2 focus:ring-kiwi-elements-focus flex items-center justify-between gap-2 min-w-0">
-   <span className="truncate"><Select.Value placeholder={options.find(option=>!option.value)?.label||''}/></span><Select.Icon aria-hidden>▾</Select.Icon>
-  </Select.Trigger>
-  <Select.Portal><Select.Content position="popper" sideOffset={4} collisionPadding={8} avoidCollisions sticky="always"
-   className="z-[10000] rounded-lg border border-kiwi-elements-borderColor bg-kiwi-elements-prompt-background text-kiwi-elements-textPrimary shadow-lg overflow-hidden"
-   style={{width:'var(--radix-select-trigger-width)',maxWidth:'calc(100vw - 16px)',maxHeight:'min(280px, var(--radix-select-content-available-height))'}}>
-   <Select.Viewport className="p-1" style={{maxHeight:'inherit',overflowY:'auto'}}>
-    {options.filter(option=>option.value).map(option=><Select.Item key={option.value} value={option.value}
-     className="px-3 py-2 text-sm rounded outline-none cursor-pointer data-[highlighted]:bg-kiwi-elements-background-depth-2"
-     style={{overflowWrap:'anywhere'}}><Select.ItemText>{option.label}</Select.ItemText></Select.Item>)}
-   </Select.Viewport>
-  </Select.Content></Select.Portal>
- </Select.Root>;
+ const [dark,setDark]=useState(()=>document.documentElement.getAttribute('data-theme')==='dark');
+ useEffect(()=>{const observer=new MutationObserver(()=>setDark(document.documentElement.getAttribute('data-theme')==='dark'));observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});return()=>observer.disconnect();},[]);
+ const anchor=useRef<HTMLDivElement>(null);
+ const [open,setOpen]=useState(false);
+ const [bounds,setBounds]=useState({placement:'bottomLeft' as 'bottomLeft'|'topLeft',height:256,maxHeight:280});
+ const measure=useCallback(()=>{
+  if(!anchor.current)return false;
+  const rect=anchor.current.getBoundingClientRect(),viewport=window.visualViewport;
+  const top=viewport?.offsetTop||0,bottom=top+(viewport?.height||window.innerHeight);
+  const below=bottom-8-rect.bottom-4,above=rect.top-top-8-4;
+  const placement:'bottomLeft'|'topLeft'=below>=280||below>=above?'bottomLeft':'topLeft';
+  const available=Math.max(0,placement==='bottomLeft'?below:above);
+  if(rect.bottom<=top||rect.top>=bottom||available<48){setOpen(false);return false;}
+  const next={placement,height:Math.min(256,available-12),maxHeight:Math.min(280,available)};
+  setBounds(previous=>previous.placement===next.placement&&previous.height===next.height&&previous.maxHeight===next.maxHeight?previous:next);
+  return true;
+ },[]);
+ useEffect(()=>{
+  if(!open)return;
+  const initial=anchor.current?.getBoundingClientRect();
+  const initialHeight=window.visualViewport?.height||window.innerHeight;
+  const initialOffset=window.visualViewport?.offsetTop||0;
+  const close=()=>{const rect=anchor.current?.getBoundingClientRect();if(!rect||!initial||Math.abs(rect.top-initial.top)>1||Math.abs(rect.bottom-initial.bottom)>1||Math.abs((window.visualViewport?.height||window.innerHeight)-initialHeight)>1||Math.abs((window.visualViewport?.offsetTop||0)-initialOffset)>1)setOpen(false);};
+  const onScroll=(event:Event)=>{if(event.target instanceof Element&&event.target.closest('.ant-select-dropdown'))return;close();};
+  window.addEventListener('resize',close);window.addEventListener('scroll',onScroll,true);
+  window.visualViewport?.addEventListener('resize',close);window.visualViewport?.addEventListener('scroll',close);
+  return()=>{window.removeEventListener('resize',close);window.removeEventListener('scroll',onScroll,true);window.visualViewport?.removeEventListener('resize',close);window.visualViewport?.removeEventListener('scroll',close);};
+ },[open,measure]);
+ return <ConfigProvider theme={{algorithm:dark?theme.darkAlgorithm:theme.defaultAlgorithm,token:{colorPrimary:'#5b57d6',colorBgElevated:dark?'#24272e':'#ffffff',borderRadius:8,fontSize:14,zIndexPopupBase:10000}}}><div ref={anchor} style={{minWidth:0}}><Select value={value||undefined} placeholder={options.find(option=>!option.value)?.label} options={options.filter(option=>option.value)} onChange={onChange} aria-label={label} showSearch optionFilterProp="label" style={{width:'100%',height:36}} open={open} onOpenChange={next=>setOpen(next?measure():false)}
+  getPopupContainer={()=>document.body} placement={bounds.placement} listHeight={bounds.height}
+  styles={{popup:{root:{maxHeight:bounds.maxHeight,overflowY:'auto',maxWidth:'calc(100vw - 16px)'}}}}/></div></ConfigProvider>;
 }
+
