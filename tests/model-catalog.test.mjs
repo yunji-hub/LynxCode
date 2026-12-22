@@ -91,3 +91,29 @@ test('one provider failure cannot discard successful catalogs and fallbacks are 
   assert.equal(rows[0].name, 'fallback');
   assert.equal(rows[1].name, 'new');
 });
+
+test('Qwen keeps its own chat families and Kimi uses the official endpoint', async () => {
+  const catalog = load(async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer test-key');
+    return ok({ data: ['qwen-plus', 'Qwen/Qwen3-32B', 'qwq-plus', 'deepseek-chat', 'MiniMax/M4', 'qwen-embedding-v4'].map(id => ({ id })) });
+  });
+  assert.equal((await catalog.fetchProviderModels('Qwen', 'test-key')).map(m => m.name).join(','), 'qwen-plus,Qwen/Qwen3-32B,qwq-plus');
+  const kimi = load(async url => { assert.equal(url, 'https://api.moonshot.cn/v1/models'); return ok({ data: [{ id: 'kimi-k2.5' }] }); });
+  assert.equal((await kimi.fetchProviderModels('Kimi', 'test-key'))[0].name, 'kimi-k2.5');
+});
+
+test('Kimi and Qwen stream via their official OpenAI-compatible endpoints without thinking', async () => {
+  for (const provider of ['Kimi', 'Qwen']) {
+    const context = vm.createContext({ fetch: async (url, options) => {
+      assert.equal(url, provider === 'Kimi' ? 'https://api.moonshot.cn/v1/chat/completions' : 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions');
+      const body = JSON.parse(options.body);
+      if (provider === 'Kimi') assert.equal(body.thinking.type, 'disabled');
+      else assert.equal(body.enable_thinking, false);
+      return new Response('data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n');
+    }, ReadableStream, TextEncoder, TextDecoder, Response, Uint8Array, AbortController, setTimeout, clearTimeout });
+    const source = fs.readFileSync('src/lib/llm.ts', 'utf8').replace(/export /g, '');
+    vm.runInContext(stripTypeScriptTypes(source, {mode:'transform'}), context);
+    const stream = await context.streamChat({provider, model:provider === 'Kimi' ? 'kimi-k2.5' : 'qwen-plus', apiKey:'test', messages:[{role:'user',content:'Hi'}]});
+    const reader = stream.body.getReader(); let result=''; while(true){const row=await reader.read();if(row.done)break;result+=new TextDecoder().decode(row.value);} assert.equal(result,'OK');
+  }
+});

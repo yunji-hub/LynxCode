@@ -15,6 +15,42 @@ export const PROMPT_COOKIE_KEY = 'cachedPrompt';
 const logger = createScopedLogger('Constants');
 
 const PROVIDER_LIST: ProviderInfo[] = [
+{
+  "name": "Kimi",
+  "staticModels": [
+    {
+      "name": "kimi-k2.5",
+      "label": "Kimi K2.5",
+      "provider": "Kimi",
+      "maxTokenAllowed": 8000
+    }
+  ],
+  "getApiKeyLink": "https://platform.moonshot.cn/console/api-keys"
+},
+{
+  "name": "Qwen",
+  "staticModels": [
+    {
+      "name": "qwen-plus",
+      "label": "Qwen Plus",
+      "provider": "Qwen",
+      "maxTokenAllowed": 8000
+    },
+    {
+      "name": "qwen-flash",
+      "label": "Qwen Flash",
+      "provider": "Qwen",
+      "maxTokenAllowed": 8000
+    },
+    {
+      "name": "qwen-max",
+      "label": "Qwen Max",
+      "provider": "Qwen",
+      "maxTokenAllowed": 8000
+    }
+  ],
+  "getApiKeyLink": "https://bailian.console.aliyun.com/"
+},
   {
     name: 'Anthropic',
     staticModels: [

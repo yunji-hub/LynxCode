@@ -1,6 +1,8 @@
 import type { ModelInfo } from './types';
 
 const endpoints: Record<string, string> = {
+  Kimi: 'https://api.moonshot.cn/v1/models',
+  Qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1/models',
   OpenAI: 'https://api.openai.com/v1/models',
   Anthropic: 'https://api.anthropic.com/v1/models',
   Google: 'https://generativelanguage.googleapis.com/v1beta/models',
@@ -61,6 +63,7 @@ export async function fetchProviderModels(provider: string, apiKey = '', baseUrl
       if (!row || typeof row !== 'object') continue;
       const id = row.id ?? row.name;
       if (typeof id !== 'string' || !id.trim()) continue;
+      if (provider === 'Qwen' && !/(^|\/)(qwen|qwq|qvq)(?:[-\d.]|$)/i.test(id)) continue;
       if (provider === 'Google' && !row.supportedGenerationMethods?.includes('generateContent')) continue;
       if (row.capabilities?.completion_chat === false) continue;
       if (provider === 'Together' && row.type && row.type !== 'chat') continue;

@@ -402,6 +402,7 @@ export default {
       baseUrlsDesc: '本地模型服务的地址配置',
     },
     modelDialog: {
+      advanced: '高级设置',
       customModel: '自定义模型 ID',
       customModelPlaceholder: '选择模型或输入厂商提供的模型 ID',
       modelsLoading: '正在获取模型…',

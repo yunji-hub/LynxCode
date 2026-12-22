@@ -411,6 +411,7 @@ export default {
       baseUrlsDesc: 'Address configuration for local model services',
     },
     modelDialog: {
+      advanced: 'Advanced settings',
       customModel: 'Custom model ID',
       customModelPlaceholder: 'Select a model or enter a provider model ID',
       modelsLoading: 'Loading models?',

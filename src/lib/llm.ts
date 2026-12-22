@@ -34,6 +34,8 @@ export type StreamChatOptions = {
 export type ApiFormat = 'openai' | 'anthropic' | 'google';
 
 const PROVIDER_DEFAULTS: Record<string, { baseUrl: string; format: ApiFormat }> = {
+  Kimi: { baseUrl: 'https://api.moonshot.cn/v1', format: 'openai' },
+  Qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', format: 'openai' },
   OpenAI: { baseUrl: 'https://api.openai.com/v1', format: 'openai' },
   OpenRouter: { baseUrl: 'https://openrouter.ai/api/v1', format: 'openai' },
   Deepseek: { baseUrl: 'https://api.deepseek.com/v1', format: 'openai' },
@@ -133,6 +135,8 @@ function isGeminiThinkingModel(model: string): boolean {
  * 按服务商语义分派，未登记的服务商保持原样，保证现有可用的厂商不被影响。
  */
 function applyDisableThinkingForOpenAi(provider: string, model: string, body: Record<string, any>): void {
+  if (provider === 'Qwen') { body.enable_thinking = false; return; }
+  if (provider === 'Kimi' && /^kimi-k2\.5(?:$|-)/.test(model)) { body.thinking = { type: 'disabled' }; delete body.temperature; return; }
   if (provider === 'Deepseek') {
     /*
      * DeepSeek V4 系列（deepseek-flash / deepseek-v4-pro）默认开启思考：

@@ -321,6 +321,16 @@ export function ModelSettingsButton() {
                       </section>
                     )}
                     {/* 接口地址（仅支持自定义地址的服务商） */}
+                    {currentProvider && ['Kimi', 'Qwen'].includes(currentProvider.name) && (
+                      <details key={currentProvider.name}>
+                        <summary className="cursor-pointer text-sm text-kiwi-elements-textPrimary">{t('settings.modelDialog.advanced')}</summary>
+                        <input type="text" value={providerSettings[currentProvider.name]?.baseUrl || ''}
+                          onChange={(e) => changeBaseUrl(currentProvider.name, e.target.value)}
+                          placeholder={currentProvider.name === 'Qwen' ? 'https://dashscope.aliyuncs.com/compatible-mode/v1' : 'https://api.moonshot.cn/v1'}
+                          aria-label={t('settings.providers.baseUrl')}
+                          className="w-full h-9 px-3 text-sm rounded-lg border border-kiwi-elements-borderColor bg-kiwi-elements-prompt-background text-kiwi-elements-textPrimary" />
+                      </details>
+                    )}
                     {currentProvider && URL_CONFIGURABLE_PROVIDERS.includes(currentProvider.name) && (
                       <section className="flex flex-col gap-2">
                         <SectionTitle icon="i-ph:link" title={t('settings.providers.baseUrl')} />
