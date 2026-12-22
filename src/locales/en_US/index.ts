@@ -411,6 +411,8 @@ export default {
       baseUrlsDesc: 'Address configuration for local model services',
     },
     modelDialog: {
+      catalogError: 'Could not load {{name}} models ({{reason}}). Showing defaults. Check your API key, endpoint and network, then refresh.',
+      catalogReason: { timeout: 'request timed out', network: 'network or cross-origin request failed', invalid: 'invalid catalog response' },
       advanced: 'Advanced settings',
       customModel: 'Custom model ID',
       customModelPlaceholder: 'Select a model or enter a provider model ID',

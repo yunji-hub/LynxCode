@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
+  fetchModelCatalog: (request) => ipcRenderer.invoke('models:catalog', request),
 
   // 工作目录
   getWorkingDir: () => ipcRenderer.invoke('fs:get-working-dir'),

@@ -14,6 +14,7 @@ files:
   - electron/preload.cjs
   - electron/preview-command.cjs
   - electron/command-runtime.cjs
+  - electron/model-catalog.cjs
   - electron/build/icon.ico
   - package.json
   - LICENSE

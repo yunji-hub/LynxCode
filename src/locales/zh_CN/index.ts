@@ -402,6 +402,8 @@ export default {
       baseUrlsDesc: '本地模型服务的地址配置',
     },
     modelDialog: {
+      catalogError: '无法获取 {{name}} 模型列表（{{reason}}），当前显示默认列表。请检查 API Key、接口地址和网络后刷新。',
+      catalogReason: { timeout: '请求超时', network: '网络或跨域请求失败', invalid: '接口返回格式不正确' },
       advanced: '高级设置',
       customModel: '自定义模型 ID',
       customModelPlaceholder: '选择模型或输入厂商提供的模型 ID',

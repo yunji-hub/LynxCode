@@ -10,6 +10,7 @@ const fs = require('node:fs').promises;
 const path = require('node:path');
 const os = require('node:os');
 const { runStreamingCommand } = require('./command-runtime.cjs');
+const { fetchModelCatalog } = require('./model-catalog.cjs');
 
 // The test installer carries its own Node/npm; generated projects need no system install.
 if (app.isPackaged) {
@@ -181,6 +182,13 @@ app.whenReady().then(async () => {
 
   // —— 工作目录 ——
   ipcMain.handle('fs:get-working-dir', async () => workingDir || defaultWorkingDir());
+  ipcMain.handle('models:catalog', async (event, request) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error('Untrusted model catalog request');
+    const senderUrl = new URL(event.senderFrame.url);
+    const devUrl = !production && process.env.VITE_DEV_SERVER_URL ? new URL(process.env.VITE_DEV_SERVER_URL) : null;
+    if (!(senderUrl.protocol === 'app:' && senderUrl.hostname === 'localhost') && !(devUrl && senderUrl.origin === devUrl.origin)) throw new Error('Untrusted model catalog origin');
+    return fetchModelCatalog(request || {}, (url, options) => net.fetch(url, options));
+  });
   ipcMain.handle('fs:get-project-dir', async (_e, siteUUID) => projectDirOf(siteUUID));
   ipcMain.handle('fs:open-project-dir', async (_e, siteUUID) => {
     const dir = projectDirOf(siteUUID);

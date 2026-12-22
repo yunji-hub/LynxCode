@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
 
-function load(fetch) {
-  const context = vm.createContext({ fetch, URL, AbortSignal });
+function load(fetch, window) {
+  const context = vm.createContext({ fetch, URL, AbortSignal, window });
   const source = fs.readFileSync('src/utils/modelCatalog.ts', 'utf8')
     .replace(/^import type .*;$/gm, '').replace(/export /g, '');
   vm.runInContext(stripTypeScriptTypes(source, { mode: 'transform' }), context);
@@ -72,7 +72,7 @@ test('missing keys do not issue requests; errors and malformed responses are rej
   assert.equal((await fetchProviderModels('OpenAI')).length, 0);
   await assert.rejects(fetchProviderModels('OpenAI', 'test-key'), /network unavailable/);
   await assert.rejects(load(async () => ({ ok: false, status: 401 })).fetchProviderModels('OpenAI', 'bad'), /401/);
-  await assert.rejects(load(async () => ok({})).fetchProviderModels('OpenAI', 'key'), /Invalid/);
+  await assert.rejects(load(async () => ok({})).fetchProviderModels('OpenAI', 'key'), /invalid-catalog/);
 });
 
 test('one provider failure cannot discard successful catalogs and fallbacks are deduplicated', async () => {
@@ -83,7 +83,7 @@ test('one provider failure cannot discard successful catalogs and fallbacks are 
     PROVIDER_LIST: [
       { name: 'Fail', staticModels: [{ name: 'fallback', provider: 'Fail' }], getDynamicModels: async () => { throw new Error('offline'); } },
       { name: 'Live', staticModels: [], getDynamicModels: async () => [{ name: 'new', provider: 'Live' }] },
-    ], uniqueModels: catalog.uniqueModels, MODEL_LIST: [],
+    ], uniqueModels: catalog.uniqueModels, clearCatalogError: catalog.clearCatalogError, recordCatalogError:catalog.recordCatalogError, MODEL_LIST: [],
   });
   vm.runInContext(stripTypeScriptTypes(body.replace('export ', ''), { mode: 'transform' }), context);
   const rows = await context.getModelList({});
@@ -116,4 +116,22 @@ test('Kimi and Qwen stream via their official OpenAI-compatible endpoints withou
     const stream = await context.streamChat({provider, model:provider === 'Kimi' ? 'kimi-k2.5' : 'qwen-plus', apiKey:'test', messages:[{role:'user',content:'Hi'}]});
     const reader = stream.body.getReader(); let result=''; while(true){const row=await reader.read();if(row.done)break;result+=new TextDecoder().decode(row.value);} assert.equal(result,'OK');
   }
+});
+
+
+test('desktop official catalogs use the native bridge without renderer fetch', async () => {
+ const requests=[];
+ const catalog=load(async()=>{throw Error('renderer fetch must not run');},{electronAPI:{fetchModelCatalog:async request=>{requests.push(request);return {supported:true,ok:true,status:200,data:{data:[{id:request.provider==='Kimi'?'kimi-k2.6':'qwen-plus'}]}};}}});
+ assert.equal((await catalog.fetchProviderModels('Kimi','test-key'))[0].name,'kimi-k2.6');
+ assert.equal((await catalog.fetchProviderModels('Qwen','test-key'))[0].name,'qwen-plus');assert.equal(requests.length,2);
+});
+
+test('custom endpoints and older preloads retain the existing browser transport', async () => {
+ let calls=0;const catalog=load(async url=>{calls++;assert.equal(url,'https://custom.example/v1/models');return ok({data:[{id:'kimi-k2.6'}]});},{electronAPI:{fetchModelCatalog:async()=>({supported:false})}});
+ await catalog.fetchProviderModels('Kimi','test-key','https://custom.example/v1');assert.equal(calls,1);
+});
+
+test('native failures preserve status codes instead of retrying through the renderer', async () => {
+ const catalog=load(async()=>{throw Error('must not duplicate a failed native request');},{electronAPI:{fetchModelCatalog:async()=>({supported:true,ok:false,status:401})}});
+ await assert.rejects(catalog.fetchProviderModels('Kimi','test-key'),/HTTP 401/);
 });

@@ -1,4 +1,4 @@
-import { fetchProviderModels, uniqueModels } from './modelCatalog';
+import { fetchProviderModels, uniqueModels, clearCatalogError, recordCatalogError } from './modelCatalog';
 import Cookies from 'js-cookie';
 import type { ModelInfo, OllamaApiResponse, OllamaModel } from './types';
 import type { ProviderInfo, IProviderSetting } from '~/types/model';
@@ -337,6 +337,7 @@ export async function getModelList(
   providerSettings?: Record<string, IProviderSetting>,
 ) {
   const lists = await Promise.all(PROVIDER_LIST.map(async (provider) => {
+    clearCatalogError(provider.name);
     const settings = providerSettings?.[provider.name];
     const local = ['Ollama', 'LMStudio'].includes(provider.name);
     if (settings?.enabled === false || (local && settings?.enabled !== true)) return provider.staticModels;
@@ -345,7 +346,8 @@ export async function getModelList(
         ? await provider.getDynamicModels(apiKeys, settings)
         : await fetchProviderModels(provider.name, apiKeys[provider.name], settings?.baseUrl);
       return models.length ? models : provider.staticModels;
-    } catch {
+    } catch (error) {
+      recordCatalogError(provider.name,error);
       // One unavailable provider must not hide every other provider's catalog.
       return provider.staticModels;
     }

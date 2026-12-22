@@ -1,5 +1,25 @@
 import type { ModelInfo } from './types';
 
+const catalogErrors: Record<string, string> = {};
+export const getCatalogErrors = () => ({ ...catalogErrors });
+export function clearCatalogError(provider:string) { delete catalogErrors[provider]; }
+export function recordCatalogError(provider:string,error:unknown) {
+  const message=error instanceof Error?error.message:'';
+  catalogErrors[provider]=/^HTTP \d{3}$|^(network|timeout|invalid-catalog|empty-catalog)$/.test(message)?message:error instanceof Error&&['AbortError','TimeoutError'].includes(error.name)?'timeout':'network';
+}
+
+async function catalogResponse(provider:string,url:string,apiKey:string,headers:Record<string,string>,signal:AbortSignal){
+  const bridge=typeof window!=='undefined'?(window as any).electronAPI?.fetchModelCatalog:undefined;
+  if(bridge&&['Kimi','Qwen'].includes(provider)){
+    const result=await bridge({provider,endpoint:url,apiKey});
+    if(result.supported){
+      if(!result.ok)throw new Error(result.status?`HTTP ${result.status}`:result.error||'network');
+      return {ok:true,status:result.status,json:async()=>result.data};
+    }
+  }
+  return fetch(url,{headers,signal});
+}
+
 const endpoints: Record<string, string> = {
   Kimi: 'https://api.moonshot.cn/v1/models',
   Qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1/models',
@@ -54,11 +74,11 @@ export async function fetchProviderModels(provider: string, apiKey = '', baseUrl
       url.searchParams.set('page_size', '1000');
       if (cursor) url.searchParams.set('page_token', cursor);
     }
-    const response = await fetch(url.toString(), { headers, signal });
-    if (!response.ok) throw new Error(`Model catalog request failed (${response.status})`);
+    const response = await catalogResponse(provider,url.toString(),apiKey,headers,signal);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
     const rows = Array.isArray(payload) ? payload : payload.data ?? payload.models;
-    if (!Array.isArray(rows)) throw new Error('Invalid model catalog response');
+    if (!Array.isArray(rows)) throw new Error('invalid-catalog');
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
       const id = row.id ?? row.name;

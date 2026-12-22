@@ -7,7 +7,7 @@ import { toast } from 'react-toastify';
 import { IconButton } from '~/components/ui/IconButton';
 import { DialogTitle, dialogVariants, dialogBackdropVariants } from '~/components/ui/Dialog';
 import { isElectron, electronAPI } from '~/lib/electronBridge';
-import { uniqueModels } from '~/utils/modelCatalog';
+import { uniqueModels, getCatalogErrors } from '~/utils/modelCatalog';
 import { PROVIDER_LIST, getModelList } from '~/utils/constants';
 import type { ModelInfo } from '~/utils/types';
 import type { ProviderInfo } from '~/types/model';
@@ -55,6 +55,7 @@ export function ModelSettingsButton() {
   const [apiKeys, setLocalApiKeys] = useState<Record<string, string>>(() => getApiKeys());
   const [modelList, setModelList] = useState<ModelInfo[]>(() => uniqueModels(PROVIDER_LIST.flatMap((p) => p.staticModels)));
   const [modelsLoading, setModelsLoading] = useState(false);
+  const [catalogErrors, setCatalogErrors] = useState<Record<string,string>>({});
   const [refreshModels, setRefreshModels] = useState(0);
 
   const providerList = useMemo<ProviderInfo[]>(() => [...PROVIDER_LIST].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })), []);
@@ -111,6 +112,7 @@ export function ModelSettingsButton() {
       .then((list) => {
         if (mounted) {
           setModelList(list);
+          setCatalogErrors(getCatalogErrors());
         }
       })
       .catch(() => {
@@ -291,6 +293,10 @@ export function ModelSettingsButton() {
                         {t(modelsLoading ? 'settings.modelDialog.modelsLoading' : 'settings.modelDialog.refreshModels')}
                       </button>
                       <p className="mt-1 text-xs text-kiwi-elements-textSecondary">{t('settings.modelDialog.catalogHint')}</p>
+                      {!modelsLoading && currentProvider && catalogErrors[currentProvider.name] && <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">{t('settings.modelDialog.catalogError', {
+                        name:currentProvider.name,
+                        reason:catalogErrors[currentProvider.name].startsWith('HTTP ')?catalogErrors[currentProvider.name]:t(`settings.modelDialog.catalogReason.${catalogErrors[currentProvider.name]==='timeout'?'timeout':catalogErrors[currentProvider.name]==='invalid-catalog'?'invalid':'network'}`),
+                      })}</p>}
                     </section>
 
                     {/* API Key */}
