@@ -1,3 +1,4 @@
+import { BoundedModelSelect } from './BoundedModelSelect';
 import { useEffect, useMemo, useState } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { motion } from 'framer-motion';
@@ -237,10 +238,10 @@ export function ModelSettingsButton() {
                     <section className="flex flex-col gap-2">
                       <SectionTitle icon="i-ph:robot" title={t('settings.modelDialog.currentModel')} />
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <select
-                          value={currentProvider?.name ?? ''}
-                          onChange={(e) => {
-                            const next = providerList.find((p) => p.name === e.target.value);
+                        <BoundedModelSelect value={currentProvider?.name ?? ''} label={t('settings.modelDialog.providerLabel')}
+                          options={providerList.map(p=>({value:p.name,label:p.name}))}
+                          onChange={(value)=>{
+                            const next = providerList.find((p) => p.name === value);
 
                             if (!next) {
                               return;
@@ -250,32 +251,10 @@ export function ModelSettingsButton() {
 
                             const firstModel = modelList.find((m) => m.provider === next.name);
                             setLlmModel(firstModel ? firstModel.name : '');
-                          }}
-                          aria-label={t('settings.modelDialog.providerLabel')}
-                          className="w-full h-9 px-3 text-sm rounded-lg border border-kiwi-elements-borderColor bg-kiwi-elements-prompt-background text-kiwi-elements-textPrimary focus:outline-none focus:ring-2 focus:ring-kiwi-elements-focus transition-all"
-                        >
-                          {providerList.map((p) => (
-                            <option key={p.name} value={p.name}>
-                              {p.name}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          key={currentProvider?.name}
-                          value={config.model}
-                          onChange={(e) => setLlmModel(e.target.value)}
-                          aria-label={t('settings.modelDialog.modelLabel')}
-                          className="w-full h-9 px-3 text-sm rounded-lg border border-kiwi-elements-borderColor bg-kiwi-elements-prompt-background text-kiwi-elements-textPrimary focus:outline-none focus:ring-2 focus:ring-kiwi-elements-focus transition-all"
-                        >
-                          {!modelsOfProvider.some((m) => m.name === config.model) && (
-                            <option value={config.model}>{config.model || t('settings.modelDialog.noModel')}</option>
-                          )}
-                          {modelsOfProvider.map((m) => (
-                            <option key={`${m.provider}-${m.name}`} value={m.name}>
-                              {m.label || m.name}
-                            </option>
-                          ))}
-                        </select>
+                          }}/>
+                        <BoundedModelSelect key={currentProvider?.name} value={config.model} onChange={setLlmModel}
+                          label={t('settings.modelDialog.modelLabel')}
+                          options={[...(!modelsOfProvider.some(m=>m.name===config.model)?[{value:config.model,label:config.model||t('settings.modelDialog.noModel')}]:[]),...modelsOfProvider.map(m=>({value:m.name,label:m.label||m.name}))]}/>
                       </div>
                       <label className="flex flex-col gap-1 mt-2 text-xs text-kiwi-elements-textSecondary">
                         {t('settings.modelDialog.customModel')}
