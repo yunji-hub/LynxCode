@@ -27,7 +27,7 @@ export default function ProvidersTab() {
       list = list.filter((provider) => !LOCAL_PROVIDERS.includes(provider.name));
     }
 
-    return list.sort((a, b) => a.name.localeCompare(b.name));
+    return list.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   }, [providers, searchTerm, isLocalModel]);
 
   const enabledCount = useMemo(() => filteredProviders.filter((item) => item.settings.enabled).length, [filteredProviders]);

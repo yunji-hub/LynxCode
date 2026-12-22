@@ -57,7 +57,7 @@ export function ModelSettingsButton() {
   const [modelsLoading, setModelsLoading] = useState(false);
   const [refreshModels, setRefreshModels] = useState(0);
 
-  const providerList = useMemo<ProviderInfo[]>(() => PROVIDER_LIST, []);
+  const providerList = useMemo<ProviderInfo[]>(() => [...PROVIDER_LIST].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })), []);
 
   const currentProvider = providerList.find((p) => p.name === config.provider) || providerList[0];
 
