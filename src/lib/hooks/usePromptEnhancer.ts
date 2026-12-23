@@ -42,6 +42,7 @@ export function usePromptEnhancer() {
         system: `${enhancePromptSystem}${images.length ? referenceImageInstructions + '\nEnhance the request only. Preserve the reference design; do not invent sections or a different visual style.' : ''}\n${/\p{Script=Han}/u.test(input) ? 'The original request contains Chinese requirements. Write the enhanced prompt in Chinese, including all headings and explanations.' : 'Use the same natural language as the original request; for English input, write the entire enhanced prompt in English.'}`,
         messages: [{ role: 'user', content: input, images }],
         disableThinking: images.length === 0,
+        thinkingTask: images.length ? 'visual' : 'prompt-enhancement',
       });
 
       if (!response.body) throw new Error('No response body');

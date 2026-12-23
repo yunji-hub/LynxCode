@@ -20,12 +20,86 @@ export type StreamChatOptions = {
   messages: ChatMessage[];
   signal?: AbortSignal;
   /**
-   * 是否关闭模型 thinking / 推理模式，默认开启（即默认关闭 thinking）。
-   * 仅对已明确支持该开关的服务商注入对应参数，其余服务商保持原请求体，避免被严格校验拒掉。
+   * 未指定业务时默认关闭推理；仅思考型号按模型能力使用。
    */
   disableThinking?: boolean;
+  thinkingTask?: 'generation' | 'repair' | 'visual' | 'prompt-enhancement' | 'title';
   maxTokens?: number;
+  onFinishReason?: (reason: string) => void;
 };
+
+/** Official specifications checked 2026-12-23. Unknown/legacy snapshots are
+ * negotiated against the selected endpoint's explicit parameter range, never
+ * assigned another model's limits. No messages are shortened or models changed.
+ * https://platform.kimi.com/docs/api/chat
+ * https://platform.kimi.com/docs/api/models-overview
+ * https://www.alibabacloud.com/help/en/model-studio/text-generation-model
+ */
+export function modelOutputCeiling(provider: string, model: string, thinking = false): number | undefined {
+  const id = model.toLowerCase();
+  if (provider === 'Kimi') {
+    // Kimi automatically reduces generation to the remaining context. K2's
+    // context ceiling is not a promise of this many visible output tokens.
+    if (/^kimi-k3(?:[.-]|$)/.test(id)) return 1048576;
+    // User-requested ceiling, not an official K2.6 capacity claim. The API's
+    // remaining-context handling and explicit range correction still apply.
+    if (/^kimi-k2\.6(?:$|-)/.test(id)) return 640000;
+    if (/^kimi-k2(?:[.-]|$)/.test(id)) return 262144;
+    const legacy = /^moonshot-v1-(8|32|128)k(?:-vision-preview)?$/.exec(id);
+    if (legacy) return Number(legacy[1]) * 1024;
+    return 1048576;
+  }
+  if (provider !== 'Qwen') return undefined;
+  if (/^qwen4-max(?:$|-)/.test(id)) return thinking ? 262144 : 131072;
+  if (/^qwen(?:3\.8-(?:max|flash)|3\.7-plus)(?:$|-)/.test(id)) return 131072;
+  if (/^qwen(?:3\.7-flash|3\.6-(?:plus|flash|35b-a3b)|3\.5-(?:plus|flash))(?:$|-)/.test(id)) return 65536;
+  // The API's model-specific error is authoritative for older snapshots,
+  // region-specific deployments and models added after this release.
+  return 1048576;
+}
+
+export function reportedTokenCeiling(detail: string): number | undefined {
+  const match = detail.match(/(?:max_tokens|max_completion_tokens)[\s\S]{0,100}?(?:\[\s*1\s*,\s*([\d,]+)\s*\]|(?:at most|less than or equal to|maximum(?: value)?(?: is)?|<=)\s*([\d,]+))/i);
+  const value = Number((match?.[1] || match?.[2] || '').replace(/,/g, ''));
+  return Number.isSafeInteger(value) && value > 0 && value <= 1048576 ? value : undefined;
+}
+
+export function reportedRemainingOutput(detail: string): number | undefined {
+  const context = detail.match(/maximum context length(?: is| of)?\s*([\d,]+)\s*tokens/i);
+  const input = detail.match(/([\d,]+)\s*(?:in (?:the|your) messages|of text input|input tokens)/i);
+  if (!context || !input || /of tool input/i.test(detail)) return undefined;
+  const remaining = Number(context[1].replace(/,/g, '')) - Number(input[1].replace(/,/g, ''));
+  return Number.isSafeInteger(remaining) && remaining > 0 && remaining <= 1048576 ? remaining : undefined;
+}
+
+const endpointOutputLimits = new Map<string, number>();
+
+export function thinkingDisabled(opts: Pick<StreamChatOptions, 'provider' | 'model' | 'disableThinking' | 'thinkingTask'>): boolean {
+  if (!['Kimi', 'Qwen', 'Deepseek'].includes(opts.provider)) return opts.disableThinking !== false;
+  if (isReasoningOnlyModel(opts.provider, opts.model)) return false;
+  if (opts.thinkingTask) return !['repair', 'visual'].includes(opts.thinkingTask);
+  return opts.disableThinking !== false;
+}
+
+export function isReasoningOnlyModel(provider: string, model: string): boolean {
+  const id = model.toLowerCase().split('/').pop() || '';
+  const onlyThinking = provider === 'Kimi'
+    ? /^kimi-k3(?:[.-]|$)|^kimi-k2\.7(?:$|-)|^kimi-(?:k2-)?thinking(?:$|-)/.test(id)
+    : provider === 'Qwen'
+      ? /^(?:qwq|qvq)(?:$|-)|(?:^|-)thinking(?:$|-)|^qwen3\.7-max-(?:preview|2026-05-17)$|^qwen3\.8-2\.4t-a95b(?:$|-)/.test(id)
+      : provider === 'Deepseek' && /^(?:deepseek-reasoner|deepseek-r1)(?:$|-)/.test(id);
+  return onlyThinking;
+}
+
+function qwenSupportsThinkingToggle(model: string): boolean {
+  const id = model.toLowerCase();
+  // Fixed Instruct and legacy models have no thinking mode to disable.
+  if (/(?:^|-)instruct(?:$|-)/.test(id)) return false;
+  if (/^qwen[3-9]/.test(id) || /^qwen-flash(?:$|-)/.test(id)) return true;
+  if (/^qwen-(?:plus|turbo)(?:$|-latest$)/.test(id)) return true;
+  const snapshot = /^qwen-(?:plus|turbo)-(\d{4}-\d{2}-\d{2})$/.exec(id);
+  return !!snapshot && snapshot[1] >= '2025-04-28';
+}
 
 /* ------------------------------------------------------------------ */
 /* Provider 默认地址与 API 格式                                        */
@@ -131,22 +205,29 @@ function isGeminiThinkingModel(model: string): boolean {
 }
 
 /**
- * 向 OpenAI 兼容协议的请求体注入“关闭 thinking”参数。
- * 按服务商语义分派，未登记的服务商保持原样，保证现有可用的厂商不被影响。
+ * 按服务商和型号设置思考模式。其他服务商保持已有关闭逻辑。
  */
-function applyDisableThinkingForOpenAi(provider: string, model: string, body: Record<string, any>): void {
-  if (provider === 'Qwen') { body.enable_thinking = false; return; }
-  if (provider === 'Kimi' && /^kimi-k2\.5(?:$|-)/.test(model)) { body.thinking = { type: 'disabled' }; delete body.temperature; return; }
+function applyThinkingForOpenAi(provider: string, model: string, body: Record<string, any>, disabled: boolean): void {
+  if (provider === 'Qwen') {
+    if (!isReasoningOnlyModel(provider, model) && qwenSupportsThinkingToggle(model)) body.enable_thinking = !disabled;
+    return;
+  }
+  if (provider === 'Kimi') {
+    if (/^kimi-k2\.[56](?:$|-)/i.test(model)) { body.thinking = { type: disabled ? 'disabled' : 'enabled' }; delete body.temperature; }
+    return;
+  }
   if (provider === 'Deepseek') {
     /*
      * DeepSeek V4 系列（deepseek-flash / deepseek-v4-pro）默认开启思考：
      * 请求成功后会先持续流式输出 reasoning_content，正文 content 要等思考结束才出现。
      * 前端只消费 content，因此表现为长时间“生成中”且没有回复。
-     * 官方关闭思考的参数是 thinking: { type: 'disabled' }（chat_template_kwargs 会被忽略）。
+     * 官方开关为 thinking.type = enabled / disabled；不能用其他服务商的字段代替。
      */
-    body.thinking = { type: 'disabled' };
+    if (!isReasoningOnlyModel(provider, model)) body.thinking = { type: disabled ? 'disabled' : 'enabled' };
     return;
   }
+
+  if (!disabled) return;
 
   if (CHAT_TEMPLATE_THINKING_PROVIDERS.has(provider)) {
     body.chat_template_kwargs = { ...(body.chat_template_kwargs ?? {}), thinking: false };
@@ -168,8 +249,7 @@ function applyDisableThinkingForOpenAi(provider: string, model: string, body: Re
 function buildRequest(opts: StreamChatOptions): { url: string; headers: Record<string, string>; body: string } {
   const format = getFormat(opts.provider);
   const baseUrl = getProviderBaseUrl(opts.provider, opts.baseUrl);
-  // 默认统一关闭 thinking / 推理模式；仅当显式传 disableThinking: false 时保留服务商默认行为
-  const disableThinking = opts.disableThinking !== false;
+  const disableThinking = thinkingDisabled(opts);
 
   if (format === 'anthropic') {
     const messages = opts.messages
@@ -232,8 +312,17 @@ function buildRequest(opts: StreamChatOptions): { url: string; headers: Record<s
     ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : opts.provider === "Deepseek" ? { max_tokens: /flash|v4/i.test(opts.model) ? 32768 : 8192 } : {}),
   };
 
-  if (disableThinking) {
-    applyDisableThinkingForOpenAi(opts.provider, opts.model, openAiBody);
+  const ceiling = modelOutputCeiling(opts.provider, opts.model, !disableThinking);
+  if (ceiling) {
+    const key = `${baseUrl}\0${opts.provider}\0${opts.model}\0${disableThinking}`;
+    const field = opts.provider === 'Kimi' ? 'max_completion_tokens' : 'max_tokens';
+    delete openAiBody.max_tokens;
+    openAiBody[field] = endpointOutputLimits.get(key) ?? ceiling;
+  }
+
+  applyThinkingForOpenAi(opts.provider, opts.model, openAiBody, disableThinking);
+  if (opts.provider === 'Kimi' && /^kimi-k3(?:[.-]|$)/i.test(opts.model)) {
+    openAiBody.reasoning_effort = ['repair', 'visual'].includes(opts.thinkingTask || '') ? 'high' : 'low';
   }
 
   return {
@@ -269,7 +358,7 @@ function extractDeltaText(format: ApiFormat, parsed: any): string | null {
 /**
  * 把 provider 的 SSE 响应体转换为纯文本字节流。
  */
-function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat): ReadableStream<Uint8Array> {
+function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinishReason?: (reason: string) => void, enforceNonThinking = false): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
@@ -291,11 +380,18 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat): Readabl
         let parsed: any;
         try { parsed = JSON.parse(payload); } catch { return; }
         if (parsed.error) throw new Error(parsed.error.message || JSON.stringify(parsed.error));
+        if (enforceNonThinking && (parsed.choices?.[0]?.delta?.reasoning_content || parsed.choices?.[0]?.delta?.reasoning)) {
+          throw new Error('模型服务端仍返回思考内容，关闭思考未生效，已停止本次生成；未自动切换模型。');
+        }
         const reason = parsed.choices?.[0]?.finish_reason || parsed.delta?.stop_reason || parsed.candidates?.[0]?.finishReason;
+        emit(extractDeltaText(format, parsed) ?? '');
+        if (reason && onFinishReason) onFinishReason(reason);
         if (['length', 'max_tokens', 'MAX_TOKENS'].includes(reason)) {
+          // Close normally with finish metadata so queued final bytes are not
+          // discarded by controller.error before the consumer reads them.
+          if (onFinishReason) { finished = true; return; }
           throw Object.assign(new Error('Model output reached its token limit'), { code: 'MODEL_OUTPUT_LIMIT' });
         }
-        emit(extractDeltaText(format, parsed) ?? '');
         if (reason || parsed.type === 'message_stop') finished = true;
       };
       try {
@@ -335,12 +431,30 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat): Readabl
 export async function streamChat(opts: StreamChatOptions): Promise<Response> {
   const { url, headers, body } = buildRequest(opts);
 
-  const response = await fetch(url, {
+  const send = (requestBody: string) => fetch(url, {
     method: 'POST',
     headers,
-    body,
+    body: requestBody,
     signal: opts.signal,
   });
+  let response = await send(body);
+  let requestBody = body;
+  for (let correction = 0; correction < 2 && response.status === 400 && ['Kimi', 'Qwen'].includes(opts.provider); correction++) {
+    const detail = await response.clone().text();
+    const limit = reportedTokenCeiling(detail);
+    const request = JSON.parse(requestBody);
+    const field = opts.provider === 'Kimi' ? 'max_completion_tokens' : 'max_tokens';
+    const available = limit ?? reportedRemainingOutput(detail);
+    if (available && request[field] > available) {
+      const key = `${getProviderBaseUrl(opts.provider, opts.baseUrl)}\0${opts.provider}\0${opts.model}\0${thinkingDisabled(opts)}`;
+      // Remaining context is specific to this input and must never become a
+      // smaller permanent output cap for subsequent requests.
+      if (limit) endpointOutputLimits.set(key, limit);
+      request[field] = available;
+      requestBody = JSON.stringify(request);
+      response = await send(requestBody);
+    } else break;
+  }
 
   if (!response.ok || !response.body) {
     const raw = await response.text().catch(() => '');
@@ -363,7 +477,8 @@ export async function streamChat(opts: StreamChatOptions): Promise<Response> {
   }
 
   const format = getFormat(opts.provider);
-  const textStream = sseToText(response.body, format);
+  const textStream = sseToText(response.body, format, opts.onFinishReason,
+    ['Kimi', 'Qwen', 'Deepseek'].includes(opts.provider) && thinkingDisabled(opts));
 
   return new Response(textStream, {
     status: 200,
