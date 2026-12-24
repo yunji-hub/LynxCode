@@ -458,7 +458,8 @@ export function useChatHistory() {
       const savedMessages = messages.map(message => ({ ...message }));
       const snapshotId = currentUUID || (db ? await getNextId(db) : 'no-local-history');
       let firstTitle: any = '';
-      const artifactMatches = messages[1]?.content?.match(artifactRegex);
+      const firstAssistantText = messages.find(message => message.role === 'assistant' && typeof message.content === 'string')?.content;
+      const artifactMatches = typeof firstAssistantText === 'string' ? firstAssistantText.match(artifactRegex) : undefined;
       if (artifactMatches && artifactMatches.length > 0) {
         let matchStr = artifactMatches[0];
         firstTitle = extractAttribute(matchStr, 'title');

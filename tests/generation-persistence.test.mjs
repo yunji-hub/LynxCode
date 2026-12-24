@@ -134,6 +134,9 @@ test('slow completion snapshots cannot replace later repairs or unrelated edited
   files['index.html']='user edited after repair';
   await ctx.save(later,true);
   assert.equal(files['index.html'],'user edited after repair','runtime status snapshots must not replay old AI source over later edits');
+  const structured=[{role:'user',content:[{type:'text',text:'需求'}]},{role:'user',message_type:'error',content:[{type:'text',text:'修复'}],repair_problems:[{title:'one',content:'one'}]}, {role:'assistant',id:'structured-response',content:fixed}];
+  await ctx.save(structured,false);
+  assert.equal(saved[1].repair_problems.length,1,'structured repair messages must not break title extraction or saving');
 });
 
 test('file-only repairs do not fabricate commands, while explicit commands preserve their IDs and order', async () => {
