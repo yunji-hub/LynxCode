@@ -248,6 +248,9 @@ export class ActionRunner {
 
     try {
       if (action.type === 'shell' || action.type === 'start') {
+        if (Object.entries(this.actions.get()).some(([id, previous]) => id !== actionId && ['shell', 'start'].includes(previous.type) && previous.status === 'failed')) {
+          throw new Error('A prerequisite command failed. Resolve its error before starting the preview.');
+        }
         const issue = frontendCommandIssue(action.content);
         if (issue) throw new Error(issue);
       }
@@ -265,18 +268,8 @@ export class ActionRunner {
           break;
         }
         case 'start': {
-          // making the start app non blocking
-          this.#runStartAction(action)
-            .then(() => this.#updateAction(actionId, { status: 'complete' }))
-            .catch(() => this.#updateAction(actionId, { status: 'failed', error: 'Action failed' }));
-
-          /*
-           * adding a delay to avoid any race condition between 2 start actions
-           * i am up for a better approach
-           */
-          await new Promise((resolve) => setTimeout(resolve, 2000));
-
-          return;
+          await this.#runStartAction(action);
+          break;
         }
       }
 
@@ -288,7 +281,7 @@ export class ActionRunner {
         status: isStreaming ? 'running' : action.abortSignal.aborted ? 'aborted' : 'complete',
       });
     } catch (error) {
-      this.#updateAction(actionId, { status: 'failed', error: 'Action failed' });
+      this.#updateAction(actionId, { status: 'failed', error: error instanceof Error ? error.message : String(error) });
       logger.error(`[${action.type}]:Action failed\n\n`, error);
 
       // re-throw the error to be caught in the promise chain
@@ -330,7 +323,7 @@ export class ActionRunner {
 
     if (resp?.exitCode != 0) {
       workbenchStore.readonlyAction.set(false);
-      throw new Error('Failed To Execute Shell Command');
+      throw new Error(resp?.output || 'Failed To Execute Shell Command');
     }
   }
 
@@ -359,7 +352,7 @@ export class ActionRunner {
         if (workbenchStore.buildCommandType.get() === 1) {
           workbenchStore.setNpmBuildCount(workbenchStore.npmBuildCount + 1);
         }
-        return this.exitCode();
+        throw new Error('Preview not started because a previous command failed.');
       }
     }
 
@@ -390,7 +383,7 @@ export class ActionRunner {
     logger.debug(`${action.type} Shell Response: [exit code:${resp?.exitCode}]`);
 
     if (resp?.exitCode != 0) {
-      throw new Error('Failed To Execute Shell Command');
+      throw new Error(resp?.output || 'Failed To Execute Shell Command');
     }
   }
 
@@ -418,7 +411,7 @@ export class ActionRunner {
         if (workbenchStore.buildCommandType.get() === 1) {
           workbenchStore.setNpmBuildCount(workbenchStore.npmBuildCount + 1);
         }
-        return this.exitCode();
+        throw new Error('Preview not started because a previous command failed.');
       }
     }
 

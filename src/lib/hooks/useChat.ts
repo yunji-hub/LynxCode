@@ -17,7 +17,7 @@ import dayjs from 'dayjs';
 import { toastConfigNone } from '~/utils/toast.config';
 import { completedMessageFiles } from '~/utils/artifactActions';
 import { missingProjectImports } from '~/utils/missingProjectImports';
-import { frontendFileIssue } from '~/utils/frontendScope';
+import { frontendFileIssue, frontendCommandIssue } from '~/utils/frontendScope';
 import { continuationInstruction, mergeGenerationContinuation } from '~/utils/generationContinuation';
 
 const logger = createScopedLogger('useChat');
@@ -297,6 +297,7 @@ const useChat = ({
               }
               const scopeIssues = Object.entries(completedMessageFiles(contentAccumulator))
                 .map(([path, content]) => frontendFileIssue(path, content)).filter(Boolean);
+              scopeIssues.push(...[...contentAccumulator.matchAll(/<kiwiAction\b[^>]*\btype=["'](?:shell|start)["'][^>]*>([\s\S]*?)<\/kiwiAction>/g)].map(match => frontendCommandIssue(match[1])).filter(Boolean));
               if (scopeIssues.length) {
                 if (frontendScopeRetries++ >= 1) throw new Error(`Only React frontend projects are supported: ${scopeIssues.join('; ')}`);
                 requestMessages.push(

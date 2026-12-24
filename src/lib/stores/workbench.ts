@@ -499,7 +499,8 @@ export class WorkbenchStore {
             await this.waitForActions();
             if (this.siteUUID !== project || !this.fixProblems.get()) throw new Error('Repair cancelled.');
             const actions = Object.values(this.artifacts.get()[artifactMessageId]?.runner.actions.get() || {});
-            if (actions.some((action: any) => action.type === 'file' && action.status === 'failed')) throw new Error('A repair file write failed.');
+            const failedAction = actions.find((action: any) => action.status === 'failed') as any;
+            if (failedAction) throw new Error(`A repair action failed: ${failedAction.error || failedAction.content || failedAction.filePath}`);
             const files = currentFiles();
             if (Object.entries(expectedFiles).every(([path, content]) => files[path] === content) &&
                 !actions.some((action: any) => action.type === 'file' && ['pending', 'running'].includes(action.status))) break;

@@ -19,5 +19,6 @@ export function frontendFileIssue(filePath: string, content: string): string | u
 }
 
 export function frontendCommandIssue(command: string): string | undefined {
+  if (/(?:^|[;&|])\s*rm\s+-[^\n;&|]*\b(?:node_modules|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)\b/.test(command)) return 'Dependency cleanup with rm is not portable. Preserve lockfiles and use npm install; repair the actual package or stylesheet configuration instead of deleting dependencies.';
   if (/\b(?:python3?|pip3?|uvicorn|gunicorn|flask|django|docker)\b|(?:^|[;&|])\s*(?:bash|sh|powershell)\s|\bnode\s+(?:\.\/)?(?:server|backend)/i.test(command)) return 'Only frontend installation and preview commands are supported';
 }

@@ -42,6 +42,8 @@ export async function validateRepair(options: {
   if (!options.isCurrent()) throw new Error('Repair cancelled: project changed.');
   await options.save();
   const files = options.files();
+  const styleIssues = projectStyleIssues(files);
+  if (styleIssues.length) throw new Error(`Stylesheet configuration error:\n${styleIssues.join('\n')}`);
   const command = repairValidationCommand(files);
   let result = await options.execute(command);
   if (!options.isCurrent()) throw new Error('Repair cancelled: project changed.');
@@ -59,6 +61,27 @@ export async function validateRepair(options: {
   }
   if (!result || result.exitCode !== 0) throw new Error(result?.output ? `Repair verification failed:\n${repairFailureDetails(result.output, result.exitCode)}` : 'Repair verification did not complete successfully.');
   if (JSON.stringify(options.files()) !== JSON.stringify(files)) throw new Error('Source changed during verification; run verification again.');
+}
+
+/** Detect missing Tailwind pipeline, even when Vite itself can build successfully. */
+export function projectStyleIssues(files: Record<string, string>): string[] {
+  let pkg: any;
+  try { pkg = JSON.parse(files['package.json'] || '{}'); } catch { return []; }
+  const deps = {...pkg.dependencies, ...pkg.devDependencies};
+  const sources = Object.entries(files).filter(([path]) => /\.[jt]sx?$/.test(path) && !/config\./.test(path)).map(([,text]) => text).join('\n');
+  if (!deps.tailwindcss || !/className\s*=/.test(sources) || !/\b(?:flex|grid|items-center|justify-between|p[xy]?-\d|gap-\d)\b/.test(sources)) return [];
+  const css = Object.entries(files).filter(([path]) => /\.css$/.test(path));
+  const issues: string[] = [];
+  const version = String(deps.tailwindcss);
+  // Unknown/tag-based versions are left to the actual compiler.
+  const v4 = /^\D*4\./.test(version);
+  const v3 = /^\D*3\./.test(version);
+  if (!v3 && !v4) return [];
+  if (!css.some(([,text]) => v4 ? /@import\s+["']tailwindcss["']/.test(text) : /@tailwind\s+utilities\b/.test(text))) issues.push(v4 ? 'Tailwind v4 CSS entry must import "tailwindcss".' : 'Tailwind v3 CSS entry is missing @tailwind utilities.');
+  const configs = Object.entries(files).filter(([p])=>/(?:postcss|vite)\.config\./.test(p)).map(([,t])=>t).join('\n');
+  if (v4 && !/@tailwindcss\/(?:vite|postcss)/.test(configs)) issues.push('Tailwind v4 requires @tailwindcss/vite or @tailwindcss/postcss integration.');
+  if (v3 && !/tailwindcss/.test(configs)) issues.push('Tailwind v3 PostCSS integration is missing.');
+  return issues;
 }
 
 export function hasBuildDiagnostic(output: string): boolean {

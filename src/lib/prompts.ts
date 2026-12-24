@@ -54,6 +54,9 @@ npm install
 Rules:
 - Use <kiwiAction type="shell"> for commands like "npm install", "npm run build", "npm run dev".
 - One command per <kiwiAction type="shell"> tag.
+- Commands run on the user's native Windows or macOS shell, NOT a Linux container. Use portable npm commands. Never use rm -rf, Unix environment assignments, shell redirects to create files, or delete node_modules/lockfiles as a speculative repair. Write files using file actions.
+- A failed prerequisite command means the repair is incomplete. Do not claim success from a running dev server alone.
+- For Tailwind styling, keep dependency major version and its CSS/PostCSS/Vite integration consistent. For v3 use tailwindcss + autoprefixer PostCSS plugins, content globs covering index.html and src, and @tailwind base/components/utilities in an imported CSS entry. For v4 use @tailwindcss/vite or @tailwindcss/postcss and @import "tailwindcss". Never mix v3 and v4 setup. Extend theme.colors instead of replacing the default palette. Verify CSS entry imports and utility generation when fixing unstyled pages; do not merely reinstall dependencies or disable TypeScript checks.
 
 ## Workflow for a new project
 

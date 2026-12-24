@@ -312,3 +312,37 @@ test('verification log collection keeps causes beyond wrapper context window', (
   const log = 'Repair verification failed\n'+'context\n'.repeat(40)+'sh: vite: not found';
   assert.match(collectRepairDiagnostics([{content:log}],/failed/i,()=>false),/vite: not found/);
 });
+
+test('Tailwind configuration checks catch missing utility pipeline and major-version mismatch', () => {
+  const {projectStyleIssues} = helpers();
+  const files = {'package.json':'{"devDependencies":{"tailwindcss":"^3.4.0"}}','src/App.tsx':'export default () => <div className="flex p-4"/>;','src/index.css':'body {background: black}'};
+  assert.equal(projectStyleIssues(files).length,2);
+  files['src/index.css'] = '@tailwind base; @tailwind components; @tailwind utilities;';
+  files['postcss.config.js'] = 'export default {plugins: {tailwindcss: {}, autoprefixer: {}}}';
+  assert.equal(projectStyleIssues(files).length,0);
+  files['package.json'] = '{"devDependencies":{"tailwindcss":"^4.0.0"}}';
+  assert.equal(projectStyleIssues(files).length,2);
+  files['src/index.css'] = '@import "tailwindcss";';
+  files['postcss.config.js'] = 'export default {plugins: {"@tailwindcss/postcss": {}}}';
+  assert.equal(projectStyleIssues(files).length,0);
+  assert.equal(projectStyleIssues({'src/App.tsx':files['src/App.tsx']}).length,0);
+});
+
+test('nonportable speculative dependency deletion is rejected but normal installs are allowed', () => {
+  const {frontendCommandIssue} = load('src/utils/frontendScope.ts');
+  assert.match(frontendCommandIssue('rm -rf node_modules package-lock.json && npm install'), /not portable/);
+  assert.match(frontendCommandIssue('npm run build && rm -rf node_modules && npm install'), /not portable/);
+  assert.equal(frontendCommandIssue('npm install'),undefined);
+});
+
+test('a failed prerequisite action blocks later preview and preserves a specific failure', async () => {
+  const atom = value => ({get:()=>value,set:next=>{value=next;}});
+  const map = value => ({get:()=>value,setKey:(key,next)=>{value[key]=next;}});
+  const context = load('src/lib/runtime/action-runner.ts', {atom,map,clearTimeout,createScopedLogger:()=>({error:()=>{}}),console:{error:()=>{}},frontendCommandIssue:()=>undefined});
+  const runner = vm.runInContext('new ActionRunner(()=>{}, {}, {}, "response")',context);
+  runner.actions.setKey('install',{type:'shell',status:'failed',content:'npm install',error:'install failed'});
+  runner.actions.setKey('preview',{type:'start',status:'pending',content:'npm run dev',abortSignal:{aborted:false}});
+  await runner.runAction({actionId:'preview',action:{type:'start',content:'npm run dev'}});
+  assert.equal(runner.actions.get().preview.status,'failed');
+  assert.match(runner.actions.get().preview.error,/prerequisite command failed/);
+});
