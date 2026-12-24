@@ -199,7 +199,7 @@ export class ActionRunner {
     }
 
     const abortController = new AbortController();
-    if (!workbenchStore.readonlyAction.get()) {
+    if (!options.executed && !workbenchStore.readonlyAction.get()) {
       workbenchStore.readonlyAction.set(true);
     }
 

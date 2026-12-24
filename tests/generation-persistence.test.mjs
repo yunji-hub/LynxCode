@@ -104,6 +104,16 @@ test('a failed file write is marked failed rather than complete', async () => {
   assert.match(errors.get()[0].content, /src\/App.tsx.*\n(?:Error: )?disk write failed/);
 });
 
+test('restoring historical action cards does not lock manual command clicks',()=>{
+  const readonly=atom(false);
+  const ctx=context({atom,map:atom,workbenchStore:{readonlyAction:readonly}});
+  helpers(ctx);load(ctx,'src/lib/runtime/action-runner.ts','ActionRunner');
+  const runner=new ctx.api.ActionRunner(()=>({}),{},{},'history-message');
+  runner.addAction({actionId:'0',action:{type:'shell',content:'npm install'}},{initialStatus:'complete',executed:true,autoSetRunning:false});
+  assert.equal(readonly.get(),false);
+  assert.equal(runner.actions.get()['0'].executed,true);
+});
+
 test('slow completion snapshots cannot replace later repairs or unrelated edited files', async () => {
   const ctx = context(); helpers(ctx);
   load(ctx, 'src/utils/projectSaveQueue.ts', 'queueProjectSave');
