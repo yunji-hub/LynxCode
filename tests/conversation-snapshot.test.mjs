@@ -132,3 +132,38 @@ test('history autosave updates presentation without replaying old AI files',()=>
   vm.runInContext(body,ctx);
   assert.equal(calls[1].saveFiles,true);
 });
+
+test('history startup error toast expires, is dismissible and omits the full stack trace',async()=>{
+  const {updates}=await historyNoticeHarness();
+  assert.equal(updates.length,1);
+  assert.equal(updates[0].autoClose,5000);
+  assert.equal(updates[0].closeButton,true);
+  assert.equal(updates[0].closeOnClick,true);
+  assert.ok(!updates[0].render.includes('SECRET_LONG_STACK'));
+});
+
+test('a later repair/preview clears old startup notifications and suppresses late failures',async()=>{
+  for(const event of ['preview','repair']){
+    const {updates,dismissed,unsubscribed}=await historyNoticeHarness(event);
+    assert.equal(updates.length,0);
+    assert.ok(dismissed.length>0);
+    assert.equal(unsubscribed.length,2);
+  }
+});
+
+async function historyNoticeHarness(recovery){
+ const source=fs.readFileSync('src/lib/persistence/useChatHistory.ts','utf8').replace(/\r\n/g,'\n');
+ const start=source.indexOf('  useEffect(() => {\n    const startup');
+ const end=source.indexOf('  }, [ready, initialMessages]);',start)+'  }, [ready, initialMessages]);'.length;
+ const updates=[],dismissed=[],unsubscribed=[];let cleanup,preview,repair,reject;
+ const workbenchStore={siteUUID:'project',previews:{listen:fn=>{preview=fn;return()=>unsubscribed.push('preview');}},repairResult:{listen:fn=>{repair=fn;return()=>unsubscribed.push('repair');}},restartHistory:()=>new Promise((_,fail)=>{reject=fail;})};
+ const ctx=vm.createContext({useEffect:fn=>{cleanup=fn();},historyStartup:{current:{project:'project',files:{}}},ready:true,initialMessages:[],historyStartupStarted:{current:false},workbenchStore,getProjectCommands:async()=>[],resolveHistoryCommands:()=>[{type:'start',command:'npm run dev'}],toast:{loading:()=>1,update:(_,value)=>updates.push(value),dismiss:id=>dismissed.push(id)}});
+ vm.runInContext(stripTypeScriptTypes(source.slice(start,end),{mode:'transform'}),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ if(recovery==='preview')preview('http://localhost:5173/');
+ if(recovery==='repair')repair({status:'passed'});
+ reject(new Error('SECRET_LONG_STACK'));
+ await new Promise(resolve=>setImmediate(resolve));
+ cleanup();
+ return{updates,dismissed,unsubscribed};
+}

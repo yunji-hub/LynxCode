@@ -116,6 +116,14 @@ export function useChatHistory() {
     if (!ready || !startup || historyStartupStarted.current) return;
     historyStartupStarted.current = true;
     const notice = toast.loading('正在检查历史项目并启动预览…');
+    let superseded = false;
+    const clearNotice = () => { superseded = true; toast.dismiss(notice); };
+    // A later repair/manual startup owns the current result. Its successful
+    // preview must not leave the earlier history-start failure on screen.
+    const unsubscribePreview = workbenchStore.previews.listen(url => { if (url) clearNotice(); });
+    const unsubscribeRepair = workbenchStore.repairResult.listen(result => {
+      if (result?.status === 'verifying' || result?.status === 'passed') clearNotice();
+    });
     void (async () => {
       try {
         const saved = await getProjectCommands(startup.project);
@@ -127,14 +135,17 @@ export function useChatHistory() {
         await workbenchStore.restartHistory(commands);
         if (workbenchStore.siteUUID !== startup.project) return;
         workbenchStore.currentView.set('preview');
-        toast.update(notice, { render: '历史项目预览已启动', type: 'success', isLoading: false, autoClose: 3000 });
+        if (!superseded) toast.update(notice, { render: '历史项目预览已启动', type: 'success', isLoading: false, autoClose: 3000 });
       } catch (error: any) {
-        if (workbenchStore.siteUUID !== startup.project) return;
-        toast.update(notice, { render: `历史项目启动失败：${error?.message || error}。可点击左侧指令重试。`, type: 'error', isLoading: false, autoClose: false });
+        if (superseded || workbenchStore.siteUUID !== startup.project) return;
+        // Detailed output is already retained in the terminal/problem history.
+        // Never put the full stack trace in a non-dismissible overlay.
+        toast.update(notice, { render: '历史项目启动失败，请查看左侧问题记录或终端详情，修复后重试。', type: 'error', isLoading: false, autoClose: 5000, closeButton: true, closeOnClick: true, pauseOnHover: false });
       } finally {
         if (workbenchStore.siteUUID !== startup.project) toast.dismiss(notice);
       }
     })();
+    return () => { clearNotice(); unsubscribePreview(); unsubscribeRepair(); };
   }, [ready, initialMessages]);
 
   const chatInfoFailed = (error: any) => {
