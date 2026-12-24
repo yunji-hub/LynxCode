@@ -186,7 +186,11 @@ export const actionsEditor = async (runner: any, manage: number, messageId: stri
     const content = commands.map(([, action]: any) => `<kiwiAction type="${action.type}">${action.content}</kiwiAction>`).join('\n');
     await saveProjectCommands(project, getHistoryCommands([{role:'assistant',content}]));
   }
-  for (const [actionId, action] of commands as Array<[string, any]>) {
+  // A missing installation may have been appended after a model's start action.
+  // Execute prerequisites first without renumbering or replacing any action IDs.
+  const priority = (action: any) => /^(?:npm|pnpm|yarn|bun)\s+(?:install|ci|i|add)\b/.test(action.content.trim()) ? 0 : startsPreview(action) ? 2 : 1;
+  const executionOrder = [...commands].sort(([, a], [, b]) => priority(a) - priority(b));
+  for (const [actionId, action] of executionOrder as Array<[string, any]>) {
     if (workbenchStore.siteUUID !== project) return;
     // verifyRepair independently builds first and then starts the preview.
     if (repairing && startsPreview(action)) continue;

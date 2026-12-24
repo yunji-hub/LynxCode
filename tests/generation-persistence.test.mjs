@@ -170,6 +170,9 @@ test('file-only repairs do not fabricate commands, while explicit commands prese
   executed.length=0;
   await ctx.api.actionsEditor({actions:atom(actions)},0,'new-response');
   assert.deepEqual(executed.map(item => [item.actionId,item.action.content]),[['7','npm install'],['9','npm run dev']]);
+  executed.length=0;
+  await ctx.api.actionsEditor({actions:atom({'9':{type:'start',content:'npm run dev'},'10':{type:'shell',content:'npm install'}})},0,'new-response');
+  assert.deepEqual(executed.map(item => [item.actionId,item.action.content]),[['10','npm install'],['9','npm run dev']], 'an appended missing installation runs before the original start without changing IDs');
   const actual = ctx.api.getHistoryCommands([{ role: 'assistant', content: "<kiwiAction type = 'shell'>cd frontend && pnpm install</kiwiAction><kiwiAction type = 'start'>cd frontend && pnpm run serve</kiwiAction>" }]);
   assert.deepEqual(Array.from(actual, item => [item.command, item.cwd]), [['pnpm install', 'frontend'], ['pnpm run serve', 'frontend']]);
 });

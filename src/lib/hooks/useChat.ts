@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { toastConfigNone } from '~/utils/toast.config';
 import { completedMessageFiles } from '~/utils/artifactActions';
+import { completeStartupActions } from '~/utils/completeStartupActions';
 import { missingProjectImports } from '~/utils/missingProjectImports';
 import { frontendFileIssue, frontendCommandIssue } from '~/utils/frontendScope';
 import { projectStyleIssues } from '~/utils/repairValidation';
@@ -353,8 +354,10 @@ const useChat = ({
                 continuation = -1;
                 continue;
               }
+              contentAccumulator = completeStartupActions(contentAccumulator, projectFiles, { repairing, isNewWorkspace, baseline: repairBaseline });
+              updateStreamingMessage(contentAccumulator);
               const shellCommands = [...contentAccumulator.matchAll(/<kiwiAction\b[^>]*\btype=["'](?:shell|start)["'][^>]*>([\s\S]*?)<\/kiwiAction>/g)].map((match) => match[1]).join('\n');
-              if (isNewWorkspace && (!/\b(?:npm|pnpm|yarn|bun)\s+(?:install|ci|i|add)\b/.test(shellCommands) || !/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start)\b/.test(shellCommands))) {
+              if (isNewWorkspace && (!/\b(?:npm|pnpm|yarn|bun)\s+(?:install|ci|i|add)\b/.test(shellCommands) || !/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve)\b/.test(shellCommands))) {
                 if (startupRetried) throw new Error('模型已生成文件，但未提供完整的依赖安装和预览启动指令，请继续生成。');
                 startupRetried = true;
                 requestMessages.push(

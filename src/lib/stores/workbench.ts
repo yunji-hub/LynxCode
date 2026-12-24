@@ -596,7 +596,8 @@ export class WorkbenchStore {
       this.updateErrorShellArr([]);
       this.updateBuildError(false);
       const pkg = JSON.parse(currentFiles()['package.json'] || '{}');
-      const startScript = ['dev', 'start'].find((name) => typeof pkg.scripts?.[name] === 'string');
+      const startScript = ['dev', 'start', 'serve'].find((name) => typeof pkg.scripts?.[name] === 'string' && pkg.scripts[name].trim());
+      if (!startScript) throw new Error('package.json 缺少可用的 dev、start 或 serve 预览脚本，修复尚未完成。');
       if (startScript && this.siteUUID === project && this.fixProblems.get()) {
         const result = await this.kiwiTerminal.executeCommand(`npm run ${startScript}`, this.#previewsStore, 'repair-validation', 'start');
         this.artifacts.get()[artifactMessageId]?.runner.recordCommandResult?.(`npm run ${startScript}`, result);

@@ -68,6 +68,7 @@ Rules:
 1. FIRST create all required files in a single artifact containing multiple <kiwiAction type="file"> actions (package.json, tsconfig.json, vite.config.ts, index.html, src/main.tsx, src/App.tsx, src/App.css, etc.).
 2. THEN emit a separate artifact with <kiwiAction type="shell">npm install</kiwiAction>.
 3. Then (if the user asked for a runnable app) <kiwiAction type="start">npm run dev</kiwiAction>.
+4. A runnable project is not complete after installation alone. Include the preview start action using a script that actually exists in package.json. During repairs, return the changed files; include installation only when dependencies change, and a preview start action matching the actual dev/start/serve script. The application verifies the build before running that start action. Do not claim a command succeeded before its execution result.
 
 ## Rules
 
