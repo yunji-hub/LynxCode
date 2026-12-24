@@ -59,6 +59,7 @@ export class ActionRunner {
   #priviews: PreviewsStore;
   #messageId: string;
   #runTimeout: any;
+  #manualExecution = false;
 
   constructor(getShellTerminal: () => KiwiShell, fileStore: FilesStore, priviews: PreviewsStore, messageId: string) {
     this.#shellTerminal = getShellTerminal;
@@ -261,8 +262,15 @@ export class ActionRunner {
           this.#updateAction(actionId, {status: 'aborted'});
           return;
         }
-        if (Object.entries(this.actions.get()).some(([id, previous]) => id !== actionId && ['shell', 'start'].includes(previous.type) && previous.status === 'failed')) {
-          throw new Error('A prerequisite command failed. Resolve its error before starting the preview.');
+        const startsPreview = action.type === 'start' || /\bnpm\s+(?:run\s+(?:dev|start|serve|preview)|start)\b/.test(action.content);
+        if (startsPreview) {
+          const ordered = Object.entries(this.actions.get());
+          const preceding = ordered.slice(0, ordered.findIndex(([id]) => id === actionId)).map(([,state]) => state);
+          const lastCommand = [...preceding].reverse().find(state => state.type === 'shell' && state.status !== 'aborted');
+          const latestFiles = new Map<string, ActionState>();
+          for (const state of preceding) if (state.type === 'file') latestFiles.set(state.filePath, state);
+          const failed = [...latestFiles.values()].find(state => state.status === 'failed') || (lastCommand?.status === 'failed' ? lastCommand : undefined);
+          if (failed?.status === 'failed') throw new Error(`A prerequisite command failed; this preview was not started.\n${failed.type === 'file' ? failed.filePath : failed.content}\n${failed.error}`);
         }
         const issue = frontendCommandIssue(action.content);
         if (issue) throw new Error(issue);
@@ -371,15 +379,6 @@ export class ActionRunner {
     // 添加延迟
     await this.delay(150);
 
-    if (isElectron && workbenchStore.buildError.get()) {
-      if (isManage.get() < 2) {
-        if (workbenchStore.buildCommandType.get() === 1) {
-          workbenchStore.setNpmBuildCount(workbenchStore.npmBuildCount + 1);
-        }
-        throw new Error('Preview not started because a previous command failed.');
-      }
-    }
-
     // 没有新增对话
     if (isElectron && !workbenchStore.handlerRunCommand.get()) {
       if (!workbenchStore.chatAppended.get()) {
@@ -430,15 +429,6 @@ export class ActionRunner {
     // 添加延迟
     this.delay(50);
 
-    if (isElectron && workbenchStore.buildError.get()) {
-      if (isManage.get() < 2) {
-        if (workbenchStore.buildCommandType.get() === 1) {
-          workbenchStore.setNpmBuildCount(workbenchStore.npmBuildCount + 1);
-        }
-        throw new Error('Preview not started because a previous command failed.');
-      }
-    }
-
     // 没有新增对话
     if (isElectron && !workbenchStore.handlerRunCommand.get()) {
       if (!workbenchStore.chatAppended.get()) {
@@ -481,7 +471,22 @@ export class ActionRunner {
   }
 
   async runStartEditAction(actionId: string) {
-    this.#executeAction(actionId);
+    if (this.#manualExecution) return false;
+    const action = this.actions.get()[actionId];
+    if (!action) return false;
+    this.#manualExecution = true;
+    workbenchStore.readonlyAction.set(true);
+    try {
+      const data: ActionCallbackData = {messageId:this.#messageId, artifactId:'manual-retry', actionId, action};
+      // Explicit clicks may retry complete, failed or aborted actions. Reset
+      // the old execution/abort state, then use the same serialized queue.
+      this.updateAction(actionId, data);
+      await this.runAction(data);
+      return this.actions.get()[actionId]?.status === 'complete';
+    } finally {
+      this.#manualExecution = false;
+      workbenchStore.readonlyAction.set(false);
+    }
   }
 
   async #runFileAction(action: ActionState, actionId: string, isStreaming = false) {

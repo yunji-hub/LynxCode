@@ -53,7 +53,7 @@ const ArtifactContent = memo(({ messageId, artifact }: ArtifactProps & { artifac
   const [allActionFinished, setAllActionFinished] = useState(false);
 
   const actionsStore = useMemo(
-    () => computed(artifact.runner.actions, (actions) => Object.values(actions) as ActionState[]),
+    () => computed(artifact.runner.actions, (actions) => Object.entries(actions).map(([actionId, action]) => ({...action, actionId})) as Array<ActionState & {actionId:string}>),
     [artifact.runner],
   );
   const actions = useStore(actionsStore);
@@ -169,7 +169,7 @@ function ShellCodeBlock({ classsName, code }: ShellCodeBlockProps) {
 }
 
 interface ActionListProps {
-  actions: ActionState[];
+  actions: Array<ActionState & {actionId:string}>;
   messageId: string;
 }
 
@@ -258,7 +258,7 @@ const ActionList = memo(({ actions, messageId }: ActionListProps) => {
                             // 执行 shell 命令
                             workbenchStore.handlerRunCommand.set(true);
                             workbenchStore.currentView.set('code');
-                            customerRunCommand(content, messageId);
+                            void customerRunCommand(content, messageId, action.actionId).catch(error => toast.error(error.message));
                             return;
                           }
                         }
@@ -280,7 +280,7 @@ const ActionList = memo(({ actions, messageId }: ActionListProps) => {
                       } else {
                         workbenchStore.handlerRunCommand.set(true);
                         workbenchStore.currentView.set('code');
-                        customerRunCommand(content, messageId);
+                        void customerRunCommand(content, messageId, action.actionId).catch(error => toast.error(error.message));
                         return;
                       }
                       workbenchStore.currentView.set('preview');

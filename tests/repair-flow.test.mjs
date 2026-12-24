@@ -421,3 +421,42 @@ test('replacement responses cancel pending commands without running or diagnosin
   assert.equal(runner.actions.get().preview.status,'aborted');
   assert.equal(validations,0);
 });
+
+test('recovery install and explicit clicks execute despite old failures and future failed starts', async () => {
+  const atom=value=>({get:()=>value,set:next=>{value=next;}});
+  const map=value=>({get:()=>value,setKey:(key,next)=>{value[key]=next;}});
+  const calls=[],errors=[];
+  let fail=true;
+  const workbenchStore={readonlyAction:atom(false),handlerRunCommand:atom(true),chatAppended:atom(true),buildError:atom(true),
+    errorShellArr:{get:()=>errors},updateErrorShellArr:next=>errors.splice(0,errors.length,...next),updateBuildError(){},saveAllFiles:async()=>{}};
+  const shell={ready:async()=>{},terminal:{},executeCommand:async command=>{calls.push(command);return {exitCode:fail?1:0,output:fail?'npm error EAI_AGAIN: registry unavailable':'ok'};}};
+  const ctx=load('src/lib/runtime/action-runner.ts',{atom,map,setTimeout,clearTimeout,AbortController,workbenchStore,isElectron:true,isManage:{get:()=>0},
+    editRunAction:{set(){}},parseCommandCwd:()=>({cwd:''}),WORK_DIR:'/home/project',frontendCommandIssue:()=>undefined,createScopedLogger:()=>({error(){},debug(){}}),console:{error(){}}});
+  ctx.shell=shell;
+  const runner=vm.runInContext('new ActionRunner(()=>shell, {files:{get:()=>({"/home/project/package.json":{}})}}, {}, "response")',ctx);
+  const add=async(id,type,content)=>{const data={actionId:id,action:{type,content}};runner.addAction(data);await runner.runAction(data);};
+  await add('0','shell','npm install');
+  await add('1','start','npm run dev');
+  assert.deepEqual(calls,['npm install']);
+  assert.match(runner.actions.get()['1'].error,/EAI_AGAIN/);
+  fail=false;
+  assert.equal(await runner.runStartEditAction('0'),true,'manual install retry must ignore the failed later start');
+  assert.equal(await runner.runStartEditAction('1'),true);
+  assert.deepEqual(calls,['npm install','npm install','npm run dev']);
+  await add('2','shell','npm install');
+  await add('3','start','npm run dev');
+  assert.equal(runner.actions.get()['3'].status,'complete');
+  assert.deepEqual(calls,['npm install','npm install','npm run dev','npm install','npm run dev']);
+});
+
+test('manual command routing selects the clicked action, supports string IDs, and rejects missing commands', async () => {
+  const source=fs.readFileSync('src/utils/addAndRunAction.ts','utf8');
+  const start=source.indexOf('export const customerRunCommand ='),end=source.indexOf('// 过滤几乎相同的命令',start);
+  const calls=[];
+  const ctx=vm.createContext({workbenchStore:{artifacts:{get:()=>({response:{runner:{actions:{get:()=>({first:{type:'shell',content:'npm install'},second:{type:'shell',content:'npm install'}})},runStartEditAction:async id=>{calls.push(id);return true;}}}})}}});
+  vm.runInContext(stripTypeScriptTypes(source.slice(start,end).replace('export ',''),{mode:'transform'}),ctx);
+  assert.equal(await vm.runInContext('customerRunCommand("npm install","response","second")',ctx),true);
+  assert.deepEqual(calls,['second']);
+  await assert.rejects(vm.runInContext('customerRunCommand("missing","response")',ctx),/指令已失效/);
+  assert.equal(calls.length,1);
+});

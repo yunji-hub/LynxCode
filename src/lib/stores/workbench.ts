@@ -517,7 +517,10 @@ export class WorkbenchStore {
             await this.waitForActions();
             if (this.siteUUID !== project || !this.fixProblems.get()) throw new Error('Repair cancelled.');
             const actions = Object.values(this.artifacts.get()[artifactMessageId]?.runner.actions.get() || {});
-            const failedAction = actions.find((action: any) => action.status === 'failed') as any;
+            const latestFiles = new Map<string, any>();
+            for (const action of actions as any[]) if (action.type === 'file') latestFiles.set(action.filePath, action);
+            const lastCommand = [...actions].reverse().find((action: any) => ['shell','start'].includes(action.type) && action.status !== 'aborted') as any;
+            const failedAction = [...latestFiles.values()].find(action => action.status === 'failed') || (lastCommand?.status === 'failed' ? lastCommand : undefined);
             if (failedAction) throw new Error(`A repair action failed: ${failedAction.error || failedAction.content || failedAction.filePath}`);
             const files = currentFiles();
             if (Object.entries(expectedFiles).every(([path, content]) => files[path] === content) &&
@@ -768,43 +771,12 @@ export class WorkbenchStore {
   }
 
   runAction(data: ActionCallbackData, isStreaming: boolean = false) {
-    const {
-      messageId,
-      action: { type, content },
-      actionId,
-    } = data;
-    const artifact = this.#getArtifact(messageId);
-    const allActions = artifact.runner.actions.get();
-
-    let resultMatch = false;
-    if (['shell', 'start'].includes(type)) {
-      // for (let key in allActions) {
-      //   if (['shell', 'start'].includes(allActions[key].type) && allActions[key].type === type) {
-      //     if (parseInt(key) !== parseInt(actionId)) {
-      //       resultMatch = true;
-      //       break;
-      //     }
-      //   }
-      // }
-      for (let key in allActions) {
-        const other = allActions[key];
-        if (
-          other.type === type &&
-          parseInt(key) !== parseInt(actionId) &&
-          JSON.stringify(other.content) === JSON.stringify(content)
-        ) {
-          resultMatch = true;
-          break;
-        }
-      }
-    }
-
-    if (!resultMatch) {
-      if (isStreaming) {
-        this._runAction(data, isStreaming);
-      } else {
-        this.addToExecutionQueue(() => this._runAction(data, isStreaming));
-      }
+    // ActionRunner deduplicates by action ID. Identical command text can be a
+    // legitimate retry after a failed install or a package.json change.
+    if (isStreaming) {
+      this._runAction(data, isStreaming);
+    } else {
+      this.addToExecutionQueue(() => this._runAction(data, isStreaming));
     }
   }
   async _runAction(data: ActionCallbackData, isStreaming: boolean = false) {

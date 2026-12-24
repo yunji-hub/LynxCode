@@ -131,24 +131,13 @@ export const editCodeRunProcessDatabase = () => {
 };
 
 // 执行 - 手动执行相关命令
-export const customerRunCommand = (command: string, messageId: string) => {
+export const customerRunCommand = async (command: string, messageId: string, actionId?: string) => {
   const artifacts = workbenchStore.artifacts.get();
-  let runnerFirst: any = artifacts[messageId]?.runner;
-  const allActions = runnerFirst?.actions?.get?.();
-  let runerActionId: any = null;
-  let whatBreak = false;
-
-  for (let subkey in allActions) {
-    if (allActions[subkey].content === command) {
-      runerActionId = subkey;
-      whatBreak = true;
-      break;
-    }
-  }
-
-  if (runnerFirst && runerActionId >= 0) {
-    runnerFirst?.runStartEditAction(String(runerActionId));
-  }
+  const runner = artifacts[messageId]?.runner;
+  const actions = runner?.actions?.get?.() || {};
+  const selectedId = actionId ?? Object.keys(actions).reverse().find(id => actions[id].content === command && ['shell','start'].includes(actions[id].type));
+  if (!runner || selectedId === undefined || !actions[selectedId] || actions[selectedId].content !== command) throw new Error('指令已失效，请重新打开当前项目后重试。');
+  return await runner.runStartEditAction(selectedId);
 };
 
 // 过滤几乎相同的命令

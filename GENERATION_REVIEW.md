@@ -47,7 +47,7 @@ real subprocess exit codes remain authoritative.
   actions/custom preview scripts can release the queue on a real preview URL.
 - Invalid command chains, Unix-only environment/cleanup commands and combined
   install/start actions receive actionable failures. A prerequisite failure blocks
-  subsequent commands. Discarded replacement responses cancel queued commands.
+  preview startup while recovery commands can retry. Discarded replacement responses cancel queued commands.
 - Action validation, folder creation, file saving, preview startup, HTTP execution
   failures and nonzero exits retain details in repair diagnostics. Transport
   failures do not blindly start another install that may overlap a live process.
@@ -115,3 +115,19 @@ The screenshots' generated project has not been supplied as local source, so
 this review does not claim that particular page's visual defects were reproduced
 and fixed. Successful compilation is not a substitute for inspecting the actual
 generated application.
+
+## Follow-up: command recovery and explicit clicks
+
+Removed an over-broad guard that treated any failed command, including later
+failed startup actions, as a prerequisite for installation. Global diagnostic
+flags are no longer execution gates. Startup checks preceding command/file
+results; a successful recovery command supersedes an earlier command failure.
+Repair verification examines current file results and the latest command before
+performing the independent build check.
+
+Explicit command clicks carry the actual action ID instead of selecting the first
+matching command string. Retries reset old completion/abort state, run through
+the serialized runner and hold a synchronous click lock. Content-only command
+deduplication no longer silently discards legitimate retries or a new install
+after package changes. A real failed install still prevents immediate startup
+and its concrete cause remains in the diagnostic.
