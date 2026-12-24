@@ -293,7 +293,12 @@ const server = http.createServer(async (req, res) => {
         runCommand += `${separator} --config .lynx-editor.config.mjs --host 0.0.0.0 --port ${port} --strictPort`;
       }
     }
-    sse(res, 'data', `[exec] Running: ${runCommand}\n`);
+    let commandOutput = `[exec] Running: ${runCommand}\n`;
+    const output = text => {
+      commandOutput = (commandOutput + text).slice(-200000);
+      sse(res, 'data', text);
+    };
+    sse(res, 'data', commandOutput);
     const install = /^(?:npm|pnpm|yarn|bun)\s+(?:install|ci|add)(?:\s|$)/.test(cmd);
     const startedAt = Date.now();
     let lastOutputAt = startedAt;
@@ -321,7 +326,7 @@ const server = http.createServer(async (req, res) => {
     let startupOutput = '';
     child.stdout.on('data', (chunk) => {
       lastOutputAt = Date.now();
-      sse(res, 'data', chunk.toString());
+      output(chunk.toString());
       if (!ready) startupOutput = (startupOutput + chunk.toString()).slice(-32768);
       if (start && !ready && /https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0):/.test(startupOutput)) {
         ready = true;
@@ -334,13 +339,13 @@ const server = http.createServer(async (req, res) => {
 
       }
     });
-    child.stderr.on('data', (chunk) => { lastOutputAt = Date.now(); sse(res, 'data', chunk.toString()); });
+    child.stderr.on('data', (chunk) => { lastOutputAt = Date.now(); output(chunk.toString()); });
 
     child.on('error', (err) => {
       finishStartup(err);
       clearInterval(heartbeat);
       sse(res, 'error', String(err?.message || err));
-      sse(res, 'END', null, { code: 1 });
+      sse(res, 'END', null, { code: 1, output: commandOutput + '\n' + String(err?.message || err) });
       res.end();
     });
 
@@ -351,7 +356,7 @@ const server = http.createServer(async (req, res) => {
       if (!jobs.get(projectDir)?.size) jobs.delete(projectDir);
       if (servers.get(projectDir)?.child === child) { servers.delete(projectDir); reservedPorts.delete(port); }
       if (preview?.stopReason) sse(res, 'data', `[exec] Preview stopped (${preview.stopReason}).\n`);
-      sse(res, 'END', null, { code: preview?.stopReason ? 0 : code ?? 1, stopped: !!preview?.stopReason });
+      sse(res, 'END', null, { code: preview?.stopReason ? 0 : code ?? 1, stopped: !!preview?.stopReason, output: commandOutput });
       res.end();
     });
 

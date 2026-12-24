@@ -13,7 +13,9 @@ export function collectRepairDiagnostics(entries: any[], pattern: RegExp, ignore
         if (!/^\s*at\s+/.test(lines[i])) selected.add(i);
       }
     }
-    const block = [...selected].sort((a, b) => a - b).map(i => lines[i]).join('\n').trim();
+    // Verification failures must retain the complete captured log, including causes
+    // far below a wrapper line and diagnostics without our keyword vocabulary.
+    const block = (/Repair verification failed|LYNX_DIAGNOSTICS_MISSING/i.test(raw) ? lines : [...selected].sort((a, b) => a - b).map(i => lines[i])).join('\n').trim();
     if (block) blocks.add(block);
   }
   return [...blocks].join('\n\n');
@@ -40,10 +42,29 @@ export async function validateRepair(options: {
   if (!options.isCurrent()) throw new Error('Repair cancelled: project changed.');
   await options.save();
   const files = options.files();
-  const result = await options.execute(repairValidationCommand(files));
+  const command = repairValidationCommand(files);
+  let result = await options.execute(command);
   if (!options.isCurrent()) throw new Error('Repair cancelled: project changed.');
+  if (result && result.exitCode !== 0 && !hasBuildDiagnostic(result.output)) {
+    // Retry the same checks once with npm lifecycle output explicitly enabled.
+    // Never ask the model to guess a source change from an exit code alone.
+    const first = result;
+    const diagnostic = await options.execute(command.replace(/npm run /g, 'npm --loglevel verbose --foreground-scripts run '));
+    if (!options.isCurrent()) throw new Error('Repair cancelled: project changed.');
+    if (JSON.stringify(options.files()) !== JSON.stringify(files)) throw new Error('Source changed during verification; run verification again.');
+    result = diagnostic;
+    if (!diagnostic || (diagnostic.exitCode !== 0 && !hasBuildDiagnostic(diagnostic.output))) {
+      throw new Error(`Repair verification failed: [LYNX_DIAGNOSTICS_MISSING]\n构建失败，但未取得具体诊断。已补跑一次详细日志；请检查构建命令、运行环境和执行日志，不能据此猜测源码错误。\n首次构建（退出码 ${first.exitCode}）：\n${first.output}\n详细构建（退出码 ${diagnostic?.exitCode ?? 'unknown'}）：\n${diagnostic?.output || '未收到执行结果'}`);
+    }
+  }
   if (!result || result.exitCode !== 0) throw new Error(result?.output ? `Repair verification failed:\n${repairFailureDetails(result.output, result.exitCode)}` : 'Repair verification did not complete successfully.');
   if (JSON.stringify(options.files()) !== JSON.stringify(files)) throw new Error('Source changed during verification; run verification again.');
+}
+
+export function hasBuildDiagnostic(output: string): boolean {
+  return output.replace(/\x1b\[[0-9;]*m/g, '').split('\n').some(line =>
+    !/Repair verification failed|Verification exited|\[exec\]|\[execution error\]|No specific compiler diagnostic|^\s*at\s/i.test(line)
+    && /error\s+TS\d+|(?:Syntax|Type|Reference|Range)Error|Unexpected token|Failed to (?:resolve|load)|Cannot find|Module not found|ERR!|npm error|error during build|\berror:|not recognized|not found|ENOENT|EACCES|EPERM/i.test(line));
 }
 
 

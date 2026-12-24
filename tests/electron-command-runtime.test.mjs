@@ -31,6 +31,7 @@ test('desktop npm streams stdout and stderr with browser-equivalent installation
   assert(f.events.some(event => event.data?.includes('npm http fetch')));
   assert(f.events.some(event => event.data?.includes('added packages')));
   assert.equal(f.events.at(-1).code, 0);
+  assert.match(f.events.at(-1).output, /added packages\nnpm http fetch/);
 });
 
 test('silent commands get heartbeat output and timers stop on completion', async () => {

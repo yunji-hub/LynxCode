@@ -338,11 +338,13 @@ export class KiwiShell {
                     }
                   }
                 } else if (parsed?.status === 'error') {
+                  if (typeof parsed.output === 'string') terminalBuffer = parsed.output;
                   terminalBuffer += `\nExecution error: ${parsed.data ?? 'Command failed'}\n`;
                   workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
                   toast.error(`${il8n.t('chatTask.titleError')} - ${parsed.data ?? ''}`, toastConfigNone);
-                  finish({ output: '', exitCode: 1, streamEnded: false });
+                  finish({ output: terminalBuffer, exitCode: 1, streamEnded: true });
                 } else if (parsed?.status === 'END') {
+                  if (typeof parsed.output === 'string') terminalBuffer = parsed.output;
                   // 已在 dev 启动时提前结束本次等待，这里只做监听清理
                   if (settled) {
                     if (typeof parsed.code === 'number' && parsed.code !== 0) {
@@ -383,7 +385,9 @@ export class KiwiShell {
                 )
                 .catch((err) => {
                   console.error('run command error', err);
-                  finish({ output: '', exitCode: 1, streamEnded: false });
+                  terminalBuffer += `\nExecution error: ${String(err?.message || err)}\n`;
+                  workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
+                  finish({ output: terminalBuffer, exitCode: 1, streamEnded: true });
                 });
             });
           }
@@ -457,6 +461,7 @@ export class KiwiShell {
                       }
                       if (parsed.status === 'END') {
                         ended = true;
+                        if (typeof parsed.output === 'string') output = parsed.output;
                         const code = typeof parsed.code === 'number' ? parsed.code : 1;
                         if (code !== 0 && !output.includes('[execution error]')) write(`\n[execution error] Command exited with code ${code}: ${command}\n`);
                         write(`\n[exit code: ${code}]\n$ `);

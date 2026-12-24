@@ -5,7 +5,12 @@ function runStreamingCommand(command, cwd, send, options = {}) {
   const started = Date.now();
   let lastOutput = started;
   let ended = false;
-  send({ status: 'data', data: `[exec] Running: ${command}\n` });
+  let output = '';
+  const emit = event => {
+    if (event.status === 'data') output = (output + event.data).slice(-200000);
+    send(event);
+  };
+  emit({ status: 'data', data: `[exec] Running: ${command}\n` });
   let heartbeat;
   const startHeartbeat = () => {
     if (!install || ended) return;
@@ -20,7 +25,7 @@ function runStreamingCommand(command, cwd, send, options = {}) {
     if (ended) return;
     ended = true;
     clearInterval(heartbeat);
-    send(event);
+    send({ ...event, output });
   };
   let child;
   try {
@@ -36,7 +41,7 @@ function runStreamingCommand(command, cwd, send, options = {}) {
   }
   const forward = data => {
     lastOutput = Date.now();
-    send({ status: 'data', data: data.toString() });
+    emit({ status: 'data', data: data.toString() });
   };
   child.stdout.on('data', forward);
   child.stderr.on('data', forward);

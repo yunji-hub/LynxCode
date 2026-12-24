@@ -146,6 +146,11 @@ const MessageItem = ({
       chatStore.setKey('aborted', false);
 
       const message_content = collectRepairDiagnostics(workbenchStore.errorShellArr.get(), regexCaptureError, isIgnoredError);
+      if (bool && message_content.includes('[LYNX_DIAGNOSTICS_MISSING]')) {
+        updateAutoFixProblemVisible(false);
+        toast.info(t('problems.noProgress'), toastConfigNone);
+        return;
+      }
       if (!message_content.trim()) {
         hasAttemptedFix.current = false;
         setFixMessages([]);

@@ -281,3 +281,34 @@ test('new preview errors during restart cannot be erased or marked repaired', as
   await assert.rejects(harness.verifyRepair('request','project','response',{}),/new error/);
   assert.equal(states.at(-1).status,'failed');
 });
+
+test('missing build diagnostics trigger one verbose check and preserve both logs', async () => {
+  const {validateRepair} = helpers();
+  const commands = [];
+  const files = {'package.json':'{"scripts":{"build":"tsc && vite build"}}'};
+  await assert.rejects(validateRepair({waitForWrites:async()=>{},save:async()=>{},files:()=>files,isCurrent:()=>true,
+    execute:async command=>{commands.push(command);return {exitCode:1,output:commands.length===1?'[exec] Running: npm run build':'silent build'};}}), error => {
+      assert.match(error.message,/LYNX_DIAGNOSTICS_MISSING/);
+      assert.match(error.message,/Running: npm run build/);
+      assert.match(error.message,/silent build/);
+      return true;
+    });
+  assert.deepEqual(commands,['npm run build','npm --loglevel verbose --foreground-scripts run build']);
+});
+
+test('verbose verification exposes compiler cause and may pass a transient failure without changing source', async () => {
+  const {validateRepair} = helpers();
+  for (const code of [0,1]) {
+    let calls = 0;
+    const operation = validateRepair({waitForWrites:async()=>{},save:async()=>{},files:()=>({'package.json':'{"scripts":{"build":"vite build"}}'}),isCurrent:()=>true,
+      execute:async()=>++calls===1?{exitCode:1,output:''}:{exitCode:code,output:code?'src/App.tsx: error TS2322: wrong type':'built successfully'}});
+    if(code) await assert.rejects(operation,/TS2322/); else await operation;
+    assert.equal(calls,2);
+  }
+});
+
+test('verification log collection keeps causes beyond wrapper context window', () => {
+  const {collectRepairDiagnostics} = helpers();
+  const log = 'Repair verification failed\n'+'context\n'.repeat(40)+'sh: vite: not found';
+  assert.match(collectRepairDiagnostics([{content:log}],/failed/i,()=>false),/vite: not found/);
+});
