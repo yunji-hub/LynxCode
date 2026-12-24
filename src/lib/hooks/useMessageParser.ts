@@ -27,7 +27,7 @@ const scheduleActionsEditor = (messageId: string) => {
   if (!runner) return;
 
   editorScheduled.add(messageId);
-  actionsEditor(runner, isManage.get(), messageId);
+  workbenchStore.trackCommandSchedule(actionsEditor(runner, isManage.get(), messageId));
 };
 
 const createBaseCallbacks = (mode: 'live' | 'history') => {
@@ -72,27 +72,9 @@ const createBaseCallbacks = (mode: 'live' | 'history') => {
       }
 
       if (data.action.type === 'shell' || data.action.type === 'start') {
-        let isRun = true;
-        if (isManage.get() > 1) {
-          workbenchStore.addAction(data);
-        } else {
-          if (data.action.content.includes('Processing Database')) {
-            workbenchStore.addAction(data);
-            workbenchStore.runAction(data);
-            return;
-          } else {
-            if (workbenchStore.lastMessageId !== data.messageId) {
-              workbenchStore.addAction(data);
-            } else {
-              isRun = false;
-            }
-          }
-        }
+        workbenchStore.addAction(data);
         // 兜底：即使没收到 artifact 关闭回调，也保证 npm 命令会被调度执行
         scheduleActionsEditor(data.messageId);
-        if (workbenchStore.lastMessageId !== data.messageId && !workbenchStore.nowEndingStreaming && isRun) {
-          workbenchStore.runAction(data);
-        }
       } else {
         workbenchStore.runAction(data);
       }
@@ -100,9 +82,7 @@ const createBaseCallbacks = (mode: 'live' | 'history') => {
     onActionStream: (data) => {
       logger.trace('onActionStream', data.action);
 
-      if (isHistory && data.action.type === 'file') {
-        return;
-      }
+      if (isHistory) return;
 
       const status = workbenchStore.chatAppended.get();
       workbenchStore.runAction(data, status);
@@ -122,6 +102,7 @@ const historyMessageParser = new StreamingMessageParser({
 export function useMessageParser() {
   const [parsedMessages, setParsedMessages] = useState<{ [key: number]: string }>({});
   const parsedMessageKeys = useRef(new Map<number, string>());
+  const historicalMessageKeys = useRef(new Set<string>());
 
   // 记录上一次解析的状态，用于判断是否需要整体重解析
   const parserStateRef = useRef<{ mode: 'live' | 'history' | null; first: boolean }>({
@@ -142,10 +123,6 @@ export function useMessageParser() {
      */
     let reset = prev.first || prev.mode !== mode;
 
-    if (import.meta.env.DEV && !isLoading) {
-      reset = true;
-    }
-
     if (reset) {
       liveMessageParser.reset();
       historyMessageParser.reset();
@@ -161,9 +138,11 @@ export function useMessageParser() {
            * 同一个 artifact（标题 / action 列表串台），这里按消息自身 id 兜底生成唯一 key。
            */
           const messageKey = message.chat_id || message.id || String(index);
+          if (mode === 'history') historicalMessageKeys.current.add(messageKey);
+          const messageParser = historicalMessageKeys.current.has(messageKey) ? historyMessageParser : parser;
           const replaced = parsedMessageKeys.current.get(index) !== messageKey;
           parsedMessageKeys.current.set(index, messageKey);
-          const newParsedContent = parser.parse(messageKey, message.content);
+          const newParsedContent = messageParser.parse(messageKey, message.content);
           setParsedMessages((prevParsed) => ({
             ...prevParsed,
             [index]: !reset && !replaced ? (prevParsed[index] || '') + newParsedContent : newParsedContent,

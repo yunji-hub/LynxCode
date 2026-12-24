@@ -131,3 +131,42 @@ the serialized runner and hold a synchronous click lock. Content-only command
 deduplication no longer silently discards legitimate retries or a new install
 after package changes. A real failed install still prevents immediate startup
 and its concrete cause remains in the diagnostic.
+
+## Follow-up: repair rounds, embedded previews and complete history
+
+- Repair requests retain an immutable array of the problem groups shown before
+  the click, in addition to diagnostic text. History renders that array directly
+  and stores the result for each repair round instead of regrouping one combined
+  log or borrowing the result/spinner from another round.
+- Removed the legacy command completion routine that fabricated installation and
+  startup actions for every response and reassigned action IDs. Only commands
+  actually returned by the model are scheduled. File-only repairs do not reinstall
+  dependencies. Repair preview commands wait for the independent build; their
+  status changes only after the real restart result. Pending command scheduling
+  is included in the action barrier before verification.
+- Vite wrapper configuration forces server/preview `open:false`; the editor
+  plugin also disables it after CLI options are resolved, including `--open`
+  inside package scripts. Embedded preview does not automatically open an external
+  browser. A blocked manual startup click no longer switches to an old preview.
+- Saved messages include serializable action IDs/status/error details, problem
+  groups, per-round repair results and the latest diagnostics/terminal snapshot.
+  Runtime changes after model output completes are saved too. Callbacks and abort
+  signals are excluded. Historical actions restore their saved result; unfinished
+  actions are shown as interrupted, not falsely completed.
+- Opening history restores presentation without automatically replaying commands.
+  The displayed command links remain available for explicit execution. Sending a
+  new message keeps older messages on the read-only history parser.
+- Runtime autosaves do not reapply old generated source over later user edits.
+  Manual editor saves persist both the project edit record and desktop file before
+  clearing the dirty flag. Closing the desktop window waits for pending editor and
+  IndexedDB saves; on save failure the window stays open with an error.
+
+Regression checks cover original three-group rendering, explicit command order,
+deferred preview startup, browser-open suppression, history/new-message parsing,
+manual edit persistence and close-before-save completion. A separate isolated
+Chromium check writes and reloads the full message metadata through the actual
+IndexedDB functions, including three groups and failed command status.
+
+Older records without these fields remain readable, but missing historical
+execution status/group boundaries cannot be reconstructed exactly. These changes
+preserve available records and do not invent missing conversation content.

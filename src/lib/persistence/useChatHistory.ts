@@ -100,6 +100,7 @@ export function useChatHistory() {
   const [urlId, setUrlId] = useState<string | undefined>();
   const [isSetTitle, setIsSetTitle] = useState(false);
   const [chatInfo, setChatInfo] = useState<any>(null);
+  const savedFileSnapshots = useRef(new Map<string, string>());
 
   /*
    * 本地模式判定：开源版本地运行时没有后端项目接口，
@@ -164,6 +165,7 @@ export function useChatHistory() {
             workbenchStore.setChatAppend(false);
             Object.assign(restoredFiles, await getProjectEdits(record.currentUUID || record.id || mixedId));
             workbenchStore.fastPopulateFiles(restoredFiles);
+            workbenchStore.restoreConversationPresentation(localMessages);
             if (Object.keys(restoredFiles).length) workbenchStore.setSelectedFile(`/home/project/${Object.keys(restoredFiles)[0]}`);
             setInitialMessages(localMessages);
             setUrlId(record.urlId || record.id);
@@ -180,11 +182,8 @@ export function useChatHistory() {
             // 打开工作台并默认停在代码视图，让用户直接看到项目代码
             workbenchStore.currentView.set('code');
             workbenchStore.showWorkbench.set(true);
-            const commands = resolveHistoryCommands(await getProjectCommands(record.currentUUID || record.id || mixedId), localMessages, restoredFiles);
-            // The terminal mounts after ready; do not block history rendering on its readiness.
-            if (commands.length) void workbenchStore.restartHistory(commands).catch((error) => {
-              workbenchStore.kiwiTerminal.terminal?.write(`\r\n${String(error)}\r\n`);
-            });
+            // Viewing a saved conversation must not replay npm commands, rewrite
+            // its statuses or replace saved diagnostics. Explicit clicks can start it.
           } catch (error: any) {
             chatInfoFailed(error);
           } finally {
@@ -478,7 +477,11 @@ export function useChatHistory() {
           // Merging just this response also preserves earlier visual edits and unchanged files.
           const newest = [...savedMessages].reverse().find(message => message.role === 'assistant');
           const files = completedMessageFiles(typeof newest?.content === 'string' ? newest.content : '');
-          if (Object.keys(files).length) await saveProjectEdits(currentUUID, files);
+          const responseKey = `${currentUUID}:${newest?.chat_id || newest?.id || savedMessages.length}`;
+          if (Object.keys(files).length && savedFileSnapshots.current.get(responseKey) !== newest.content) {
+            await saveProjectEdits(currentUUID, files);
+            savedFileSnapshots.current.set(responseKey, newest.content);
+          }
         }
         if (db) {
           const id = snapshotId;

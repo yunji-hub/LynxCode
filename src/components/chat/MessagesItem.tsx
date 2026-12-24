@@ -39,18 +39,22 @@ const MessageItem = ({
   message_type = null,
   isStreaming = false,
   errorShellArr = [],
+  repairProblems,
+  savedRepairResult,
   isLast = false,
 }: any) => {
   const { t } = useTranslation();
   const hasAttemptedFix = useRef(false);
   const previousError = useRef('');
-  const repairResult = useStore(workbenchStore.repairResult);
+  const currentRepairResult = useStore(workbenchStore.repairResult);
+  const repairResult = currentRepairResult?.messageId === messageId ? currentRepairResult : savedRepairResult;
   const [showProblem, setShowProblem] = useState(false);
   const generationBusy = useStore(generationStreaming);
   const buildComplete = useStore(workbenchStore.buildComplete);
   const kiwiTerminalContent = useStore(workbenchStore.kiwiTerminalContent); // 终端的所有内容
   const buildError = useStore(workbenchStore.buildError); // 是否有错误postmessage收到的的错误信息
   const fixProblems = useStore(workbenchStore.fixProblems); // 终端的错误信息状态
+  const activeRepair = message_type === 'error' && currentRepairResult?.messageId === messageId && fixProblems;
   const [attemptFixValue, setAttemptFixValue] = useState(''); // 输入的提示词
   const attemptFixRef: any = useRef();
 
@@ -67,6 +71,10 @@ const MessageItem = ({
   // 这是 历史对话记录中得到的报错信息？
   useEffect(() => {
     if (message_type === 'error') {
+      if (Array.isArray(repairProblems)) {
+        setFixMessages(repairProblems);
+        return;
+      }
       const terminalArr2 = errorMessageStr.split('\n');
       const seen = new Map<string, string>();
       let buildTermialError = false;
@@ -88,7 +96,7 @@ const MessageItem = ({
       }
       setFixMessages(repairProblemGroups([{content:errorMessageStr}], regexCaptureError, isIgnoredError));
     }
-  }, [message_type, errorMessageStr]);
+  }, [message_type, errorMessageStr, repairProblems]);
 
   // 这是从控制台读取终端内容时的报错信息
   useEffect(() => {
@@ -161,6 +169,7 @@ const MessageItem = ({
         role: 'user',
         message_type: 'error',
         message_content,
+        repair_problems: repairProblemGroups(workbenchStore.errorShellArr.get(), regexCaptureError, isIgnoredError),
         content: [
           {
             type: 'text',
@@ -261,10 +270,10 @@ const MessageItem = ({
                 className={classNames('text-lg', {
                   'i-ph:check text-kiwi-elements-icon-success': repairResult?.messageId === messageId && repairResult.status === 'passed',
                   'i-svg-spinners:90-ring-with-bg':
-                    isStreaming && (messageId === workbenchStore.lastMessageId || !messageId || messageId.length <= 7),
+                    activeRepair,
                 })}
               ></div>
-              {isStreaming && (messageId === workbenchStore.lastMessageId || !messageId)
+              {activeRepair
                 ? t('problems.processTitle')
                 : repairResult?.messageId === messageId
                   ? t(repairResult.status === 'passed' ? 'problems.verified' : repairResult.status === 'verifying' ? 'problems.verifying' : 'problems.verificationFailed')

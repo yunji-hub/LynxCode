@@ -285,8 +285,9 @@ const server = http.createServer(async (req, res) => {
         const editorConfig = path.join(runDir, '.lynx-editor.config.mjs');
         const configImport = configName ? `import original from './${configName}';` : 'const original = {};';
         const editorPluginUrl = new URL('./editor-plugin.mjs', import.meta.url).href;
-        await fs.writeFile(editorConfig, `${configImport}\nimport editor from ${JSON.stringify(editorPluginUrl)};\nexport default async (env) => { const config = await (typeof original === 'function' ? original(env) : original); return { ...config, plugins: [editor(${JSON.stringify(projectDir)}), ...(config.plugins || [])] }; };`);
+        await fs.writeFile(editorConfig, `${configImport}\nimport editor from ${JSON.stringify(editorPluginUrl)};\nexport default async (env) => { const config = await (typeof original === 'function' ? original(env) : original); return { ...config, server: { ...config.server, open: false }, preview: { ...config.preview, open: false }, plugins: [editor(${JSON.stringify(projectDir)}), ...(config.plugins || [])] }; };`);
         runCommand = runCommand.replace(/\s+--config(?:=|\s+)\S+/g, '');
+        runCommand = runCommand.replace(/\s+--open(?:=[^\s]+|\s+(?!-)[^\s]+)?/g, '');
 
         runCommand = runCommand.replace(/\s+--host(?:[= ]+[^\s-]+)?/g, '').replace(/\s+--port[= ]+\d+/g, '').replace(/\s+--strictPort/g, '');
         const separator = /^npm\s/.test(runCommand) && !/\s--(?:\s|$)/.test(runCommand) ? ' --' : '';

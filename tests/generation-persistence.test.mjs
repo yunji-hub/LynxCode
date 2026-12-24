@@ -113,6 +113,7 @@ test('slow completion snapshots cannot replace later repairs or unrelated edited
   Object.assign(ctx, {
     workbenchStore: { siteUUID: 'new-project', chatCreated: true, firstArtifact: {}, setSiteUUID() {} },
     db: {}, description: atom('Login'), projectId: atom(null), initialMessages: [], urlId: 'new-project',
+    savedFileSnapshots:{current:new Map()},
     throttledNavigateChat() {}, setShowBg() {}, getPromptProjectTitle: () => 'Login', extractAttribute: () => 'Login', artifactRegex: /<kiwiArtifact[^>]*>/g,
     ensureModelProjectTitle() {},
     saveProjectEdits: async (_id, incoming) => { if (++writes === 1) await new Promise(resolve => setTimeout(resolve, 25)); Object.assign(files, incoming); },
@@ -130,20 +131,32 @@ test('slow completion snapshots cannot replace later repairs or unrelated edited
   assert.equal(files['src/main.tsx'], "import App from './App';\n");
   assert.equal(files['src/style.css'], 'saved visual edit');
   assert.deepEqual(Object.keys(files).sort(), ['index.html', 'package.json', 'src/App.tsx', 'src/main.tsx', 'src/style.css']);
+  files['index.html']='user edited after repair';
+  await ctx.save(later,true);
+  assert.equal(files['index.html'],'user edited after repair','runtime status snapshots must not replay old AI source over later edits');
 });
 
-test('program-added commands are saved even when model text contains files only', async () => {
+test('file-only repairs do not fabricate commands, while explicit commands preserve their IDs and order', async () => {
   const ctx = context(); helpers(ctx);
   const actions = { '0': { type: 'file', filePath: 'index.html', content: 'page' } };
   let recorded;
   const executed = [];
-  Object.assign(ctx, { workbenchStore: { siteUUID: 'new-project', nowEndingStreaming: false, backendPendingRun: atom([]), addAction() {}, updateAction() {}, runAction: action => executed.push(action.action) },
+  Object.assign(ctx, { workbenchStore: { siteUUID: 'new-project', nowEndingStreaming: false, fixProblems:atom(true), backendPendingRun: atom([]), addAction() {}, updateAction() {}, runAction: action => executed.push(action) },
     isBackendChatLength: atom(0), saveProjectCommands: async (id, commands) => { recorded = { id, commands }; }, toast: { error: message => assert.fail(message) } });
   load(ctx, 'src/utils/addAndRunAction.ts', 'actionsEditor');
   await ctx.api.actionsEditor({ actions: atom(actions) }, 0, 'new-response');
+  assert.equal(recorded,undefined);
+  assert.equal(executed.length,0);
+  actions['7']={type:'shell',content:'npm install'};
+  actions['9']={type:'start',content:'npm run dev'};
+  await ctx.api.actionsEditor({actions:atom(actions)},0,'new-response');
   assert.equal(recorded.id, 'new-project');
   assert.deepEqual(Array.from(recorded.commands, item => item.command), ['npm install', 'npm run dev']);
-  assert.deepEqual(executed.map(item => item.content), ['npm install', 'npm run dev']);
+  assert.deepEqual(executed.map(item => [item.actionId,item.action.content]), [['7','npm install']]);
+  ctx.workbenchStore.fixProblems.set(false);
+  executed.length=0;
+  await ctx.api.actionsEditor({actions:atom(actions)},0,'new-response');
+  assert.deepEqual(executed.map(item => [item.actionId,item.action.content]),[['7','npm install'],['9','npm run dev']]);
   const actual = ctx.api.getHistoryCommands([{ role: 'assistant', content: "<kiwiAction type = 'shell'>cd frontend && pnpm install</kiwiAction><kiwiAction type = 'start'>cd frontend && pnpm run serve</kiwiAction>" }]);
   assert.deepEqual(Array.from(actual, item => [item.command, item.cwd]), [['pnpm install', 'frontend'], ['pnpm run serve', 'frontend']]);
 });

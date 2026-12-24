@@ -68,6 +68,12 @@ const useChat = ({
   const readerRef = useRef<any>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  useEffect(() => workbenchStore.repairResult.subscribe(result => {
+    if (!result?.messageId) return;
+    setHistoryMessages(previous => previous.map(message => message.role === 'user' && message.chat_id === result.messageId
+      ? {...message, repair_result: {...result}} : message));
+  }), []);
+
   // 新建对话 / 打开历史对话时由外部调用，重建内部消息列表
   const resetMessages = useCallback((next: any[] = []) => {
     setHistoryMessages(Array.isArray(next) ? next : []);
@@ -175,6 +181,7 @@ const useChat = ({
       };
 
       setHistoryMessages((prev) => [...prev, newUserMsg]);
+      if (repairing) workbenchStore.repairResult.set({messageId:newUserMsg.chat_id,status:'verifying'});
 
       const assistantId = idTempString();
       const initialAssistantMsg = {

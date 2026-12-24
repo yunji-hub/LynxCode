@@ -103,7 +103,7 @@ test('repair locking is acquired before awaiting and a second click cannot submi
   const pending=new Promise(resolve=>{finish=resolve;});
   const ctx=vm.createContext({buildComplete:false,generationBusy:false,managerNum:0,previousError:{current:''},hasAttemptedFix:{current:false},
     attemptFixRef:{current:null},attemptFixValue:'',chatStore:{setKey(){}},toast:{error(){},info(){}},t:x=>x,toastConfigNone:{},
-    setFixMessages(){},setFixErrorLines(){},setAttemptFixValue(){},collectRepairDiagnostics:()=> 'error TS2305',isIgnoredError:()=>false,regexCaptureError:/error/i,errorKey:x=>x,
+    setFixMessages(){},setFixErrorLines(){},setAttemptFixValue(){},collectRepairDiagnostics:()=> 'error TS2305',repairProblemGroups:()=>[{title:'error',content:'error TS2305'}],isIgnoredError:()=>false,regexCaptureError:/error/i,errorKey:x=>x,
     workbenchStore:{siteUUID:'project',fixProblems:{get:()=>locked},currentView:{get:()=> 'code'},setFixProblems:value=>{locked=value;},
       waitForActions:async()=>{},saveAllFiles:async()=>{},getFileModifcations:()=>undefined,errorShellArr:{get:()=>[]}},
     append:async()=>{submissions++;await pending;},

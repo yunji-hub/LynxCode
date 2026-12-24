@@ -26,6 +26,7 @@ export type BaseActionState = KiwiAction & {
   abort: () => void;
   executed: boolean;
   abortSignal: AbortSignal;
+  error?: string;
 };
 
 export type FailedActionState = KiwiAction &
@@ -36,7 +37,7 @@ export type FailedActionState = KiwiAction &
 
 export type ActionState = BaseActionState | FailedActionState;
 
-type BaseActionUpdate = Partial<Pick<BaseActionState, 'status' | 'abort' | 'executed'>>;
+type BaseActionUpdate = Partial<Pick<BaseActionState, 'status' | 'abort' | 'executed' | 'error'>>;
 
 export type ActionStateUpdate =
   | BaseActionUpdate
@@ -164,6 +165,19 @@ export class ActionRunner {
     }
   }
 
+  recordCommandResult(command: string, result: {exitCode: number; output: string} | undefined) {
+    for (const [id, action] of Object.entries(this.actions.get())) {
+      if (!['shell','start'].includes(action.type) || action.content.trim() !== command.trim()) continue;
+      if (result?.exitCode === 0) this.#updateAction(id, {status:'complete',executed:true,error:undefined});
+      else this.#updateAction(id, {status:'failed',executed:true,error:result?.output || 'Preview restart failed'});
+    }
+  }
+
+  restoreHistoricalStatus(id: string, saved: {status: ActionStatus; error?: string}) {
+    if (saved.status === 'failed') this.#updateAction(id, {status:'failed',error:saved.error || 'Command failed',executed:true});
+    else this.#updateAction(id, {status:saved.status,executed:true,error:saved.error});
+  }
+
   private exitCode() {
     return new Promise((resolve) => {
       if (isManage.get() <= 1) {
@@ -203,11 +217,6 @@ export class ActionRunner {
         abortSignal: abortController.signal,
       });
 
-      if (options.autoSetRunning !== false && initialStatus !== 'complete') {
-        this.#currentExecutionPromise.then(() => {
-          this.#updateAction(actionId, { status: 'running' });
-        });
-      }
     } catch (error) {
     } finally {
     }
@@ -300,6 +309,7 @@ export class ActionRunner {
 
       this.#updateAction(actionId, {
         status: isStreaming ? 'running' : action.abortSignal.aborted ? 'aborted' : 'complete',
+        error: undefined,
       });
     } catch (error) {
       const details = error instanceof Error ? error.message : String(error);
@@ -560,9 +570,6 @@ export class ActionRunner {
       abortSignal: abortController.signal,
     });
 
-    this.#currentExecutionPromise.then(() => {
-      this.#updateAction(actionId, { status: 'running' });
-    });
   }
 
   #updateAction(id: string, newState: ActionStateUpdate) {

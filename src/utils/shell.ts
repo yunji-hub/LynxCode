@@ -315,7 +315,7 @@ export class KiwiShell {
                   // 从启动日志中识别本地 http 地址，作为预览地址展示
                   const localPreview = extractLocalPreviewUrl(terminalBuffer);
 
-                  if (localPreview && !settled) {
+                  if (localPreview && startsPreview && !settled) {
                     priviews.updatePreviews(localPreview.url);
 
                     if (startsPreview) {

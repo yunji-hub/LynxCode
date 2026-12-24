@@ -213,6 +213,8 @@ export const Messages = React.forwardRef<HTMLDivElement, MessagesProps>((props: 
                         message_type={message_type}
                         isStreaming={isStreaming}
                         errorMessageStr={message_content}
+                        repairProblems={message.repair_problems}
+                        savedRepairResult={message.repair_result}
                         isLast={isLast}
                       />
                     ) : (

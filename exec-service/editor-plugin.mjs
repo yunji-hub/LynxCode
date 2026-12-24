@@ -4,6 +4,12 @@ import { readFileSync } from 'node:fs';
 export default function localEditor(root, { leases = true } = {}) {
   return {
     name: 'lynx-local-editor', enforce: 'pre',
+    configResolved(config) {
+      // CLI --open (including one inside package.json scripts) must not override
+      // the embedded preview policy and launch the user's external browser.
+      if (config.server) config.server.open = false;
+      if (config.preview) config.preview.open = false;
+    },
     configureServer(server) {
       if (!leases) return;
       server.middlewares.use('/__lynx_preview_activity', async (req, res) => {

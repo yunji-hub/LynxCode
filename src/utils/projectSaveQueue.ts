@@ -9,3 +9,11 @@ export function queueProjectSave(projectId: string, save: () => Promise<void>): 
   void next.then(cleanup, cleanup);
   return next;
 }
+
+export async function flushProjectSaves(projectId: string): Promise<void> {
+  let pending: Promise<void> | undefined;
+  do {
+    pending = saves.get(projectId);
+    if (pending) await pending;
+  } while (saves.get(projectId) && saves.get(projectId) !== pending);
+}

@@ -13,8 +13,8 @@ async function preparePreviewCommand(command, runDir, projectDir, editorDir) {
   const plugin = pathToFileURL(path.join(editorDir, 'editor-plugin.mjs')).href;
   await fs.writeFile(path.join(runDir, '.lynx-editor.config.mjs'), `${original}\nimport editor from ${JSON.stringify(plugin)};
 export default async (env) => { const config = await (typeof original === 'function' ? original(env) : original);
-return { ...config, plugins: [editor(${JSON.stringify(projectDir)}, { leases: false }), ...(config.plugins || [])] }; };`);
-  const clean = command.replace(/\s+--config(?:=|\s+)\S+/g, '').replace(/\s*&\s*$/, '');
+return { ...config, server: { ...config.server, open: false }, preview: { ...config.preview, open: false }, plugins: [editor(${JSON.stringify(projectDir)}, { leases: false }), ...(config.plugins || [])] }; };`);
+  const clean = command.replace(/\s+--config(?:=|\s+)\S+/g, '').replace(/\s+--open(?:=[^\s]+|\s+(?!-)[^\s]+)?/g, '').replace(/\s*&\s*$/, '');
   return `${clean}${/\s--(?:\s|$)/.test(clean) ? '' : ' --'} --config .lynx-editor.config.mjs`;
 }
 module.exports = { preparePreviewCommand };

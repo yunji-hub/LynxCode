@@ -125,6 +125,29 @@ function createWindow() {
     mainWindow = null;
   });
 
+  // Wait for the renderer's final IndexedDB transaction before destroying its
+  // context. pagehide alone cannot guarantee an async history save completes.
+  const window = mainWindow;
+  let allowClose = false;
+  let savingBeforeClose = false;
+  window.on('close', event => {
+    if (allowClose || window.webContents.isDestroyed() || window.webContents.isCrashed()) return;
+    event.preventDefault();
+    if (savingBeforeClose) return;
+    savingBeforeClose = true;
+    let timer;
+    Promise.race([
+      window.webContents.executeJavaScript('window.__lynxFlushHistory ? window.__lynxFlushHistory() : undefined'),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('保存仍未完成，请稍后重试。')), 10000); }),
+    ]).then(() => {
+      allowClose = true;
+      if (!window.isDestroyed()) window.close();
+    }).catch(error => {
+      savingBeforeClose = false;
+      dialog.showErrorBox('历史记录保存失败，窗口尚未关闭', String(error.message || error));
+    }).finally(() => clearTimeout(timer));
+  });
+
   // 最大化状态同步给渲染层，便于切换按钮图标
   const emitMaximized = () => {
     try {

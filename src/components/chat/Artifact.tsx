@@ -203,6 +203,7 @@ const ActionList = memo(({ actions, messageId }: ActionListProps) => {
           return (
             <motion.li
               key={index}
+              title={action.error || undefined}
               variants={actionVariants}
               initial="hidden"
               animate="visible"
@@ -283,7 +284,6 @@ const ActionList = memo(({ actions, messageId }: ActionListProps) => {
                         void customerRunCommand(content, messageId, action.actionId).catch(error => toast.error(error.message));
                         return;
                       }
-                      workbenchStore.currentView.set('preview');
                     }}
                     className="flex items-center w-full min-h-[28px]"
                   >

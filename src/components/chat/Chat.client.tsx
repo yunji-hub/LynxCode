@@ -1,4 +1,6 @@
 import { referenceImages } from '~/utils/referenceImages';
+import { snapshotConversation } from '~/utils/conversationSnapshot';
+import { flushProjectSaves } from '~/utils/projectSaveQueue';
 /*
  * @ts-nocheck
  * Preventing TS checks with files presented in the video for a better presentation.
@@ -246,10 +248,48 @@ export const ChatImpl = memo(
 
     useEffect(() => {
       parseMessages(messages, isLoading);
-      if (messages.length > initialMessages.length) {
-        storeMessageHistory(messages, !isLoading).catch((error) => toast.error(error.message));
-      }
     }, [messages, isLoading, parseMessages]);
+
+    useEffect(() => {
+      if (!messages.length) return;
+      const project = workbenchStore.siteUUID;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let actionUnsubscribers: Array<() => void> = [];
+      const save = (saveFiles = false) => {
+        clearTimeout(timer);
+        if (workbenchStore.siteUUID !== project) return;
+        const snapshot = snapshotConversation(messages, workbenchStore.artifacts.get(), {
+          diagnostics: workbenchStore.errorShellArr.get(), terminal:workbenchStore.kiwiTerminalContent.get(),
+        });
+        const pending = storeMessageHistory(snapshot, saveFiles);
+        void pending.catch(error => toast.error(error.message));
+        return pending;
+      };
+      const schedule = () => { clearTimeout(timer); timer = setTimeout(() => save(false), 100); };
+      const bindActions = () => {
+        actionUnsubscribers.forEach(unsubscribe => unsubscribe());
+        actionUnsubscribers = Object.values(workbenchStore.artifacts.get()).map(artifact => artifact.runner.actions.listen(schedule));
+        schedule();
+      };
+      bindActions();
+      const unsubscribeArtifacts = workbenchStore.artifacts.listen(bindActions);
+      const unsubscribeErrors = workbenchStore.errorShellArr.listen(schedule);
+      const unsubscribeTerminal = workbenchStore.kiwiTerminalContent.listen(schedule);
+      const flush = () => save(false);
+      const flushBeforeClose = async () => { await workbenchStore.saveAllFiles(); await save(false); if (project) await flushProjectSaves(project); };
+      (window as any).__lynxFlushHistory = flushBeforeClose;
+      window.addEventListener('pagehide', flush);
+      // Reopening a conversation must not replay old AI source over restored
+      // manual edits. Only a newly completed response may persist AI files.
+      save(!isLoading && messages.length > initialMessages.length);
+      return () => {
+        save(false);
+        actionUnsubscribers.forEach(unsubscribe => unsubscribe());
+        unsubscribeArtifacts(); unsubscribeErrors(); unsubscribeTerminal();
+        window.removeEventListener('pagehide', flush);
+        if ((window as any).__lynxFlushHistory === flushBeforeClose) delete (window as any).__lynxFlushHistory;
+      };
+    }, [messages, isLoading, storeMessageHistory, initialMessages.length]);
 
     const clearPreviewPopupTimer = useCallback(() => {
       if (previewPopupTimerRef.current) {

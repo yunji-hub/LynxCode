@@ -1,4 +1,6 @@
 import { validateRepair } from '~/utils/repairValidation';
+import { historicalActionStatus } from '~/utils/conversationSnapshot';
+import { saveProjectEdits } from '~/lib/persistence/db';
 import { atom, map, type MapStore, type ReadableAtom, type WritableAtom } from 'nanostores';
 import type { EditorDocument, ScrollPosition } from '~/components/editor/codemirror/CodeMirrorEditor';
 import { ActionRunner } from '~/lib/runtime/action-runner';
@@ -48,6 +50,8 @@ export class WorkbenchStore {
   modifiedFiles = new Set<string>();
   artifactIdList: string[] = [];
   #globalExecutionQueue = Promise.resolve();
+  #commandSchedules = new Set<Promise<void>>();
+  #historyActionSnapshots: Record<string, Record<string, any>> = {};
 
   // 当前项目的site_uuid
   chatReferer: WritableAtom<boolean> = atom(false); // 是否是从对话中引用的
@@ -254,6 +258,7 @@ export class WorkbenchStore {
     this.#terminalStore.updateErrorShellArr([]);
 
     this.artifacts.set({});
+    this.#historyActionSnapshots = {};
     this.artifactIdList.length = 0;
     this.lastArtifactId.set(null);
     this.lastChatId.set(null);
@@ -431,6 +436,7 @@ export class WorkbenchStore {
   }
 
   async saveFile(filePath: string) {
+    const project = this.siteUUID;
     const documents = this.#editorStore.documents.get();
     const document = documents[filePath];
 
@@ -439,6 +445,12 @@ export class WorkbenchStore {
     }
 
     await this.#filesStore.saveFile(filePath, document.value);
+    if (this.siteUUID !== project) throw new Error('Project changed during file save.');
+    if (project) {
+      const relative = filePath.replace(/^\/home\/project\//, '');
+      await saveProjectEdits(project, {[relative]:document.value});
+      if (isElectron && electronAPI) await electronAPI.writeFile(project, relative, document.value);
+    }
 
     const newUnsavedFiles = new Set(this.unsavedFiles.get());
     newUnsavedFiles.delete(filePath);
@@ -481,10 +493,36 @@ export class WorkbenchStore {
 
   async waitForActions() {
     let queue: Promise<void>;
-    do { queue = this.#globalExecutionQueue; await queue; } while (queue !== this.#globalExecutionQueue);
+    do {
+      await Promise.all([...this.#commandSchedules]);
+      queue = this.#globalExecutionQueue;
+      await queue;
+    } while (queue !== this.#globalExecutionQueue || this.#commandSchedules.size > 0);
+  }
+
+  trackCommandSchedule(promise: Promise<void>) {
+    const task = promise.catch(error => {
+      this.updateErrorShellArr([...this.errorShellArr.get(), {title:'Command scheduling failed',content:String(error)}]);
+      this.updateBuildError(true);
+    });
+    this.#commandSchedules.add(task);
+    void task.finally(() => this.#commandSchedules.delete(task));
   }
 
   beginDiagnosticRound() { return this.#terminalStore.beginDiagnosticRound(); }
+
+  restoreConversationPresentation(messages: any[]) {
+    this.#historyActionSnapshots = {};
+    for (const [index, message] of messages.entries()) {
+      if (message.action_states) this.#historyActionSnapshots[message.chat_id || message.id || String(index)] = message.action_states;
+    }
+    const runtime = [...messages].reverse().find(message => message.project_runtime)?.project_runtime;
+    if (runtime) {
+      this.updateTerminalContent(runtime.terminal || '');
+      this.updateErrorShellArr(runtime.diagnostics || []);
+      this.updateBuildError(!!runtime.diagnostics?.length);
+    }
+  }
 
   cancelResponseCommands(messageId: string) {
     this.artifacts.get()[messageId]?.runner.cancelPendingCommands();
@@ -519,7 +557,7 @@ export class WorkbenchStore {
             const actions = Object.values(this.artifacts.get()[artifactMessageId]?.runner.actions.get() || {});
             const latestFiles = new Map<string, any>();
             for (const action of actions as any[]) if (action.type === 'file') latestFiles.set(action.filePath, action);
-            const lastCommand = [...actions].reverse().find((action: any) => ['shell','start'].includes(action.type) && action.status !== 'aborted') as any;
+            const lastCommand = [...actions].reverse().find((action: any) => ['shell','start'].includes(action.type) && ['complete','failed'].includes(action.status)) as any;
             const failedAction = [...latestFiles.values()].find(action => action.status === 'failed') || (lastCommand?.status === 'failed' ? lastCommand : undefined);
             if (failedAction) throw new Error(`A repair action failed: ${failedAction.error || failedAction.content || failedAction.filePath}`);
             const files = currentFiles();
@@ -548,6 +586,7 @@ export class WorkbenchStore {
       const startScript = ['dev', 'start'].find((name) => typeof pkg.scripts?.[name] === 'string');
       if (startScript && this.siteUUID === project && this.fixProblems.get()) {
         const result = await this.kiwiTerminal.executeCommand(`npm run ${startScript}`, this.#previewsStore, 'repair-validation', 'start');
+        this.artifacts.get()[artifactMessageId]?.runner.recordCommandResult?.(`npm run ${startScript}`, result);
         if (!result || result.exitCode !== 0) throw new Error(result?.output || 'Preview restart failed.');
       }
       if (this.siteUUID === project && this.fixProblems.get()) {
@@ -754,7 +793,10 @@ export class WorkbenchStore {
     }
 
     if (options?.history) {
-      return artifact.runner.addAction(data, { initialStatus: 'complete', executed: true, autoSetRunning: false });
+      artifact.runner.addAction(data, { initialStatus: 'complete', executed: true, autoSetRunning: false });
+      const saved = historicalActionStatus(this.#historyActionSnapshots[messageId]?.[data.actionId]);
+      if (saved) artifact.runner.restoreHistoricalStatus(data.actionId, saved);
+      return;
     }
 
     return artifact.runner.addAction(data);

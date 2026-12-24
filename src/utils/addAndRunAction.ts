@@ -171,152 +171,28 @@ const filterExclusiveCommands = (list: any) => {
 
 // npm pip 之类的命令补全设置
 export const actionsEditor = async (runner: any, manage: number, messageId: string) => {
-  const currentProjectId = workbenchStore.siteUUID;
+  const project = workbenchStore.siteUUID;
+  const repairing = workbenchStore.fixProblems.get();
   while (workbenchStore.nowEndingStreaming) {
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    if (workbenchStore.siteUUID !== project) return;
   }
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  if (workbenchStore.siteUUID !== currentProjectId) return;
-
-  let allActions = runner.actions.get();
-  let startAndShellActions: any = {};
-  let filesActions: any = {};
-  let lastActionId = -1;
-  let startActionId = -1;
-  const tempActionList: any = {};
-
-  for (let action in allActions) {
-    if (['shell', 'start'].includes(allActions[action].type)) {
-      startAndShellActions[action] = allActions[action];
-    } else {
-      filesActions[action] = allActions[action];
-    }
+  if (workbenchStore.siteUUID !== project) return;
+  const commands = Object.entries(runner.actions.get()).filter(([, action]: any) => ['shell', 'start'].includes(action.type));
+  const startsPreview = (action: any) => action.type === 'start' || /\bnpm\s+(?:run\s+(?:dev|start|serve|preview)|start)\b/.test(action.content);
+  // Preserve the commands the model actually returned, with their original IDs.
+  // Do not manufacture install/start actions for file-only repair responses.
+  if (project && commands.some(([, action]) => startsPreview(action))) {
+    const content = commands.map(([, action]: any) => `<kiwiAction type="${action.type}">${action.content}</kiwiAction>`).join('\n');
+    await saveProjectCommands(project, getHistoryCommands([{role:'assistant',content}]));
   }
-
-  if (Object.entries(allActions).length > 0) {
-    const ilen = Object.entries(filesActions).length - 1;
-    lastActionId = ilen + 1;
-    startActionId = ilen + 1;
-  }
-
-  const createAction = (id: string | number, type: string, content: string) => {
-    const actionObj: any = {
-      artifactId: workbenchStore.lastNowArtifactId || '',
-      messageId: messageId,
-      actionId: id,
-      action: { type, content },
-    };
-    return actionObj;
-  };
-
-  // 检查内容是否存在
-  const checkContentExists = (contentToCheck: string) => {
-    for (let actionId in startAndShellActions) {
-      const content = startAndShellActions[actionId].content || '';
-      if (content.includes(contentToCheck)) {
-        return true;
-      }
-    }
-    return false;
-  };
-
-  // 公共检查逻辑
-  const installExist = checkContentExists('npm install');
-  const devExist = checkContentExists('npm run dev');
-  const buildExist = checkContentExists('npm run build');
-
-  // 如果 manage > 1 才处理额外内容
-  if (manage > 1) {
-    // const pipInstallExist = checkContentExists('cd backend && pip install -r requirements.txt');
-    // const pythonMainExist = checkContentExists('cd backend && python main.py');
-    // if (!pipInstallExist) {
-    //   const newAction = createAction(lastActionId, 'shell', 'cd backend && pip install -r requirements.txt');
-    //   tempActionList[lastActionId] = newAction;
-    //   lastActionId = lastActionId + 1;
-    // }
-    // if (!pythonMainExist) {
-    //   const newAction = createAction(lastActionId, 'start', 'cd backend && python main.py');
-    //   tempActionList[lastActionId] = newAction;
-    //   lastActionId = lastActionId + 1;
-    // }
-  } else {
-    // 添加npm install和dev/build的公共逻辑
-    // if (!installExist) {
-    //   const newAction = createAction(lastActionId, 'shell', 'npm install');
-    //   tempActionList[lastActionId] = newAction;
-    //   lastActionId = lastActionId + 1;
-    // }
-
-    // if (!devExist && !buildExist) {
-    //   const newAction = createAction(lastActionId, 'start', 'npm run dev');
-    //   tempActionList[lastActionId] = newAction;
-    //   lastActionId = lastActionId + 1;
-    // }
-  }
-
-  let result: any = [];
-  const nowShells = Object.entries(startAndShellActions).map((item: any) => ({
-    type: item[1].type,
-    content: item[1].content,
-  }));
-  let intersection: any = [];
-
-  if (manage <= 1) {
-    // result = mergeActions(tempActionList, startAndShellActions);
-    // console.log(result, tempActionList, startAndShellActions);
-    // if (Object.entries(result).length === 0) return;
-    // result = sortActionsByCommandOrder(result, startActionId);
-
-    // 根据 content 取并集
-    intersection = [...shellAndStartWebList, ...nowShells].filter(
-      (item, index, arr) => arr.findIndex((i) => i.content === item.content) === index,
-    );
-  } else {
-    let shells = workbenchStore.backendPendingRun.get();
-    // 交集做法
-    // shells.filter((shellItem: any) => nowShells.some((nowItem: any) => nowItem.content === shellItem.content))
-
-    // 根据 content 取并集
-    intersection = [
-      ...(isBackendChatLength.get() <= 2 ? shellAndStartBackendList : [{ type: 'start', content: 'npm run dev' }]),
-      // 先放 shells 所有元素
-      ...shells,
-      // 再补充 nowShells 中 content 不在 shells 里的元素
-      ...nowShells.filter((nowItem) => !shells.some((shellItem) => shellItem.content === nowItem.content)),
-    ].filter((item, index, arr) => arr.findIndex((i) => i.content === item.content) === index);
-  }
-
-  // 命令数据获取
-  intersection = filterExclusiveCommands(intersection);
-  intersection = sortShells(intersection);
-  intersection.forEach((item: any, index: number) => {
-    const newAction = createAction(lastActionId + index, item.type, item.content);
-    result.push(newAction);
-  });
-
-  // Preserve the actual completed command list, including program-added startup actions.
-  if (currentProjectId && result.length) {
-    const actions = result.map((item: any) => `<kiwiAction type="${item.action.type}">${item.action.content}</kiwiAction>`).join('\n');
-    try { await saveProjectCommands(currentProjectId, getHistoryCommands([{ role: 'assistant', content: actions }])); }
-    catch (error) {
-      console.error('Failed to save project startup commands', error);
-      toast.error('启动指令保存失败，刷新后可能无法自动启动。');
-    }
-  }
-  if (workbenchStore.siteUUID !== currentProjectId) return;
-
-  // 统一执行这个
-  for (let actionId in result) {
-    let actionNow = parseInt(actionId) + startActionId;
-    if (startAndShellActions[String(actionNow)]) {
-      workbenchStore.updateAction(String(actionNow), result[actionId]);
-    } else {
-      workbenchStore.addAction(result[actionId]);
-    }
-    workbenchStore.runAction(result[actionId]);
+  for (const [actionId, action] of commands as Array<[string, any]>) {
+    if (workbenchStore.siteUUID !== project) return;
+    // verifyRepair independently builds first and then starts the preview.
+    if (repairing && startsPreview(action)) continue;
+    workbenchStore.runAction({messageId, artifactId:'commands', actionId, action:{type:action.type, content:action.content}});
   }
 };
-
 const mergeActions = (tempActionList: Record<string, any>, startAndShellActions: Record<string, any>) => {
   // if (Object.keys(tempActionList).length === 0) return {};
 
