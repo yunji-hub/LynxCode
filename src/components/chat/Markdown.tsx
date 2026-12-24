@@ -63,7 +63,7 @@ export const Markdown = memo(({ children, html = false, isStreaming = false, lim
           firstChild &&
           firstChild.type === 'element' &&
           firstChild.tagName === 'code' &&
-          firstChild.children[0].type === 'text'
+          firstChild.children[0]?.type === 'text'
         ) {
           const { className, ...rest } = firstChild.properties;
           const [, language = 'plaintext'] = /language-(\w+)/.exec(String(className) || '') ?? [];
