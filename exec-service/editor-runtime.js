@@ -13,6 +13,10 @@ window.addEventListener('error', event => {
     reportPreviewError('Script load error', `Script load error: ${event.target.src}`);
     return;
   }
+  if (event.target instanceof HTMLLinkElement && event.target.relList.contains('stylesheet')) {
+    reportPreviewError('Stylesheet load error', `Stylesheet load error: ${event.target.href}\nCheck the CSS import URL, resource response and Vite/PostCSS diagnostics before changing the page design.`);
+    return;
+  }
   if (event.message) reportPreviewError(event.message, event.error?.stack || `${event.message}\n${event.filename || ''}:${event.lineno || 0}:${event.colno || 0}`);
 }, true);
 window.addEventListener('unhandledrejection', event => {
@@ -35,6 +39,42 @@ function captureViteOverlay() {
 new MutationObserver(captureViteOverlay).observe(document.documentElement, { childList: true, subtree: true });
 customElements.whenDefined('vite-error-overlay').then(captureViteOverlay);
 captureViteOverlay();
+
+// Pure CSS integration failures can build and run without throwing JavaScript
+// exceptions. Probe only utilities actually used by the page, in an isolated
+// invisible node. Require several independent failures on two settled checks;
+// responsive/prefixed/custom classes and deliberately overridden elements do
+// not participate. This reports evidence, never rewrites the user's styles.
+let previousUtilityFailure = '';
+function checkUtilityStyles() {
+  if (document.readyState !== 'complete' || !document.body) return;
+  const checks = [['flex', 'display', 'flex'], ['grid', 'display', 'grid'], ['fixed', 'position', 'fixed'], ['relative', 'position', 'relative']];
+  const used = checks.filter(([name]) => document.querySelector(`[class~="${name}"]`));
+  if (used.length < 3) { previousUtilityFailure = ''; return; }
+  const host = document.createElement('div');
+  host.setAttribute('data-lynx-style-probe', '');
+  host.style.cssText = 'position:fixed!important;visibility:hidden!important;pointer-events:none!important;left:-10000px!important;top:-10000px!important;';
+  document.body.appendChild(host);
+  const failures = [];
+  try {
+    for (const [name, property, expected] of used) {
+      const probe = document.createElement('div');
+      probe.className = name;
+      host.appendChild(probe);
+      const actual = getComputedStyle(probe)[property];
+      if (actual !== expected) failures.push(`.${name}: expected ${property}=${expected}, received ${actual}`);
+    }
+  } finally { host.remove(); }
+  const signature = failures.length === used.length ? failures.join('\n') : '';
+  if (signature && signature === previousUtilityFailure) {
+    reportPreviewError('Utility stylesheet error', `Utility stylesheet error: multiple layout utilities used on this page have no effect.\n${signature}\nInspect the imported CSS entry, Tailwind content/source scanning and PostCSS/Vite integration. This does not prove a color/theme problem.`);
+  }
+  previousUtilityFailure = signature;
+}
+window.addEventListener('load', () => {
+  setTimeout(checkUtilityStyles, 1500);
+  setTimeout(checkUtilityStyles, 3000);
+});
 const originals = new Map();
 const selector = '[data-plugin-component-unique-id]';
 function find(id) { return [...document.querySelectorAll(selector)].find(el => el.getAttribute('data-plugin-component-unique-id') === id); }

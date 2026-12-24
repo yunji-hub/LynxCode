@@ -338,11 +338,86 @@ test('nonportable speculative dependency deletion is rejected but normal install
 test('a failed prerequisite action blocks later preview and preserves a specific failure', async () => {
   const atom = value => ({get:()=>value,set:next=>{value=next;}});
   const map = value => ({get:()=>value,setKey:(key,next)=>{value[key]=next;}});
-  const context = load('src/lib/runtime/action-runner.ts', {atom,map,clearTimeout,createScopedLogger:()=>({error:()=>{}}),console:{error:()=>{}},frontendCommandIssue:()=>undefined});
+  const errors=[];
+  const context = load('src/lib/runtime/action-runner.ts', {atom,map,setTimeout,clearTimeout,createScopedLogger:()=>({error:()=>{}}),console:{error:()=>{}},frontendCommandIssue:()=>undefined,
+    workbenchStore:{errorShellArr:{get:()=>errors},updateErrorShellArr:next=>errors.splice(0,errors.length,...next),updateBuildError(){}}});
   const runner = vm.runInContext('new ActionRunner(()=>{}, {}, {}, "response")',context);
   runner.actions.setKey('install',{type:'shell',status:'failed',content:'npm install',error:'install failed'});
   runner.actions.setKey('preview',{type:'start',status:'pending',content:'npm run dev',abortSignal:{aborted:false}});
   await runner.runAction({actionId:'preview',action:{type:'start',content:'npm run dev'}});
   assert.equal(runner.actions.get().preview.status,'failed');
   assert.match(runner.actions.get().preview.error,/prerequisite command failed/);
+  assert.match(errors[0].content,/npm run dev/);
+});
+
+test('stylesheet validation follows entry imports instead of accepting an unused CSS file', () => {
+  const {projectStyleIssues} = helpers();
+  const files = {
+    'package.json':'{"devDependencies":{"tailwindcss":"^3.4.0"}}',
+    'index.html':'<script type="module" src="/src/main.tsx"></script>',
+    'src/main.tsx':'import App from "./App"; import "./App.css";',
+    'src/App.tsx':'export default () => <div className="flex grid p-4"/>;',
+    'src/App.css':'body {background: black}',
+    'src/index.css':'@tailwind base; @tailwind components; @tailwind utilities;',
+    'postcss.config.js':'export default {plugins: {tailwindcss: {}}}',
+  };
+  assert.match(projectStyleIssues(files).join('\n'),/not imported/);
+  files['src/App.css']='@import "./index.css";';
+  assert.equal(projectStyleIssues(files).length,0);
+  files['src/main.tsx']='import "@/index.css";';
+  assert.equal(projectStyleIssues(files).length,0,'an unresolved alias is left to the compiler');
+});
+
+test('npm lifecycle wrappers alone are not source diagnostics, concrete causes still are', () => {
+  const {hasBuildDiagnostic} = helpers();
+  assert.equal(hasBuildDiagnostic('npm error code 1\nnpm error command failed\nnpm error command sh -c tsc && vite build\nnpm error A complete log can be found in cache'),false);
+  assert.equal(hasBuildDiagnostic('npm error code ENOENT\nnpm error Could not read package.json'),true);
+  assert.equal(hasBuildDiagnostic('src/App.tsx(5,3): error TS2322: wrong type'),true);
+  const {collectRepairDiagnostics} = helpers();
+  assert.match(collectRepairDiagnostics([{title:'Execution error',content:'进程意外结束，返回码 1'}],/error/i,()=>false),/返回码 1/);
+});
+
+test('portable command validation rejects broken chains and leaves valid npm commands intact', () => {
+  const {frontendCommandIssue} = load('src/utils/frontendScope.ts');
+  for (const command of ['&& npm install','npm install &&','NODE_ENV=production npm run build','chmod +x script','cd project || npm install','cd project; npm install','npm install && npm run dev']) {
+    assert.ok(frontendCommandIssue(command),command);
+  }
+  for (const command of ['npm install','npm ci','npm run build','npm run start','cd frontend && npm install']) assert.equal(frontendCommandIssue(command),undefined,command);
+  const {parseCommandCwd} = load('src/utils/commandCwd.ts');
+  assert.equal(parseCommandCwd('cd "front end" && npm install').cwd,'front end');
+  assert.equal(parseCommandCwd('cd missing || npm install').command,'cd missing || npm install');
+});
+
+test('late preview failures invalidate a passed repair and retain multiple causes', () => {
+  const source=fs.readFileSync('src/lib/stores/workbench.ts','utf8');
+  const start=source.indexOf('  recordPreviewError('), end=source.indexOf('\n  async verifyRepair(',start);
+  let result={messageId:'repair',status:'passed'},errors=[];
+  const context=vm.createContext({});
+  vm.runInContext(stripTypeScriptTypes('class Harness {\n'+source.slice(start,end)+'\n};globalThis.harness=new Harness();',{mode:'transform'}),context);
+  Object.assign(context.harness,{errorShellArr:{get:()=>errors},updateErrorShellArr:next=>{errors=next;},updateBuildError(){},repairResult:{get:()=>result,set:next=>{result=next;}}});
+  context.harness.recordPreviewError({message:'Stylesheet load error',stack:'Stylesheet load error: index.css'});
+  context.harness.recordPreviewError({message:'Render failed'});
+  context.harness.recordPreviewError({message:'Render failed'});
+  assert.equal(result.status,'failed');
+  assert.match(result.details,/index.css/);
+  assert.equal(errors.length,2);
+});
+
+test('replacement responses cancel pending commands without running or diagnosing them', async () => {
+  const atom = value => ({get:()=>value,set:next=>{value=next;}});
+  const map = value => ({get:()=>value,setKey:(key,next)=>{value[key]=next;}});
+  let streaming=true, validations=0, starts=0;
+  const context=load('src/lib/runtime/action-runner.ts',{atom,map,setTimeout,clearTimeout,AbortController,
+    createScopedLogger:()=>({error(){}}),frontendCommandIssue:()=>{validations++;},console:{error(){}},
+    workbenchStore:{get nowEndingStreaming(){return streaming;},readonlyAction:atom(false)}});
+  const runner=vm.runInContext('new ActionRunner(()=>{}, {}, {}, "response")',context);
+  const data={actionId:'preview',action:{type:'start',content:'npm run dev'}};
+  runner.addAction(data);
+  const pending=runner.runAction(data);
+  await new Promise(resolve=>setTimeout(resolve,10));
+  runner.cancelPendingCommands();
+  streaming=false;
+  await pending;
+  assert.equal(runner.actions.get().preview.status,'aborted');
+  assert.equal(validations,0);
 });

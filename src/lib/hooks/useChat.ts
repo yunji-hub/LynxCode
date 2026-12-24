@@ -18,6 +18,7 @@ import { toastConfigNone } from '~/utils/toast.config';
 import { completedMessageFiles } from '~/utils/artifactActions';
 import { missingProjectImports } from '~/utils/missingProjectImports';
 import { frontendFileIssue, frontendCommandIssue } from '~/utils/frontendScope';
+import { projectStyleIssues } from '~/utils/repairValidation';
 import { continuationInstruction, mergeGenerationContinuation } from '~/utils/generationContinuation';
 
 const logger = createScopedLogger('useChat');
@@ -223,6 +224,7 @@ const useChat = ({
           let startupRetried = false;
           let missingFilesRetries = 0;
           let frontendScopeRetries = 0;
+          let styleRetries = 0;
           const hasReferenceImages = requestMessages.some((message) => message.images?.length);
           const responseSystem = systemPrompt + '\nOutput project changes as literal kiwiArtifact tags containing kiwiAction type="file" filePath="relative/path" tags. Every file needs its own kiwiAction. Never output DSML calls/invoke wrappers, tool-call syntax, or bare file contents. Use this format for both generation and repairs.' + (hasReferenceImages ? referenceImageInstructions : '') + (newUserMsg.message_type === 'error'
             ? `\nFor this repair, write all explanations and kiwiArtifact titles in ${i18n.language.startsWith('zh') ? 'Chinese' : 'English'}, matching the interface language. Preserve the existing language of the generated project's text; do not translate project content unless explicitly requested. Log text and earlier conversation language must not determine the repair explanation or artifact title language.`
@@ -274,6 +276,7 @@ const useChat = ({
               updateStreamingMessage(normalizeArtifactEnvelope(contentAccumulator));
               const unfinished = (contentAccumulator.match(/<kiwiAction\b/g) || []).length !== (contentAccumulator.match(/<\/kiwiAction>/g) || []).length
                 || (contentAccumulator.match(/<kiwiArtifact\b/g) || []).length !== (contentAccumulator.match(/<\/kiwiArtifact>/g) || []).length;
+              if (finishReason === 'stream_interrupted') throw Object.assign(new Error('模型响应流意外中断，未收到结束标记；已接收的文件会保留，请检查网络后继续。'), {code: 'MODEL_STREAM_INTERRUPTED'});
               const envelopeOnly = contentAccumulator.replace(/<kiwiAction\b[^>]*>[\s\S]*?(?:<\/kiwiAction>|$)/g, '');
               const malformedEnvelope = /\[\/?kiwi(?:Artifact|Action)\b/.test(envelopeOnly);
               if (!malformedEnvelope && (['length', 'max_tokens', 'MAX_TOKENS'].includes(finishReason) || unfinished)) {
@@ -290,6 +293,7 @@ const useChat = ({
                 contentAccumulator = '';
                 // A replacement response needs its own parser cursor, not the old prose cursor.
                 updateStreamingMessage.cancel();
+                workbenchStore.cancelResponseCommands(initialAssistantMsg.id);
                 initialAssistantMsg.id = idTempString();
                 setStreamingMsg({ ...initialAssistantMsg });
                 continuation = -1;
@@ -302,10 +306,11 @@ const useChat = ({
                 if (frontendScopeRetries++ >= 1) throw new Error(`Only React frontend projects are supported: ${scopeIssues.join('; ')}`);
                 requestMessages.push(
                   { role: 'assistant', content: contentAccumulator },
-                  { role: 'user', content: `Rewrite the response as ONLY a React + TypeScript + Vite frontend. Violations: ${scopeIssues.join('; ')}. Use local frontend sample data for server features. Return a complete replacement with all required frontend files and npm install/npm run dev actions. Do not create backend files or change unrelated historical files.` },
+                  { role: 'user', content: `Correct these React frontend/action violations: ${scopeIssues.join('; ')}. ${repairing ? 'Return only the changed frontend files and necessary portable commands for the reported repair; preserve the project and do not regenerate unrelated files.' : 'Return the required frontend files and portable npm install/npm run dev actions.'} Do not create backend files.` },
                 );
                 contentAccumulator = '';
                 updateStreamingMessage.cancel();
+                workbenchStore.cancelResponseCommands(initialAssistantMsg.id);
                 initialAssistantMsg.id = idTempString();
                 setStreamingMsg({ ...initialAssistantMsg });
                 continuation = -1;
@@ -331,8 +336,18 @@ const useChat = ({
                 continue;
               }
               const isNewWorkspace = !requestMessages.some((message) => message.content.includes('<current_project_files>'));
-              const shellCommands = [...contentAccumulator.matchAll(/<kiwiAction\b[^>]*\btype=["']shell["'][^>]*>([\s\S]*?)<\/kiwiAction>/g)].map((match) => match[1]).join('\n');
-              if (isNewWorkspace && (!/\b(?:npm|pnpm|yarn|bun)\s+(?:install|i|add)\b/.test(shellCommands) || !/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start)\b/.test(shellCommands))) {
+              const styleIssues = projectStyleIssues(projectFiles);
+              if (styleIssues.length && (isNewWorkspace || repairing || Object.keys(completedMessageFiles(contentAccumulator)).some(path => /\.css$|(?:tailwind|postcss|vite)\.config\.|^package\.json$/.test(path)))) {
+                if (styleRetries++ >= 1) throw new Error(`Stylesheet configuration error:\n${styleIssues.join('\n')}`);
+                requestMessages.push(
+                  {role: 'assistant', content: contentAccumulator},
+                  {role: 'user', content: `Stylesheet preflight found these concrete problems:\n${styleIssues.join('\n')}\nReturn complete changed files fixing only the stylesheet import/integration chain. Preserve the existing Tailwind major version, design, content and features. Do not delete lockfiles, reinstall unchanged dependencies, or repeat completed commands. Use kiwiArtifact/kiwiAction file tags.`},
+                );
+                continuation = -1;
+                continue;
+              }
+              const shellCommands = [...contentAccumulator.matchAll(/<kiwiAction\b[^>]*\btype=["'](?:shell|start)["'][^>]*>([\s\S]*?)<\/kiwiAction>/g)].map((match) => match[1]).join('\n');
+              if (isNewWorkspace && (!/\b(?:npm|pnpm|yarn|bun)\s+(?:install|ci|i|add)\b/.test(shellCommands) || !/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start)\b/.test(shellCommands))) {
                 if (startupRetried) throw new Error('模型已生成文件，但未提供完整的依赖安装和预览启动指令，请继续生成。');
                 startupRetried = true;
                 requestMessages.push(
@@ -395,6 +410,10 @@ const useChat = ({
 
           if (error.name !== 'AbortError') {
             toast.error(repairing ? t('problems.verificationFailed') : error?.message || t('chatTask.subTitleError'), toastConfigNone);
+            if (!repairing && /Stylesheet configuration error|Project files are still missing/.test(error?.message || '')) {
+              workbenchStore.updateErrorShellArr([{title: 'Project preflight error', content: error.message}]);
+              workbenchStore.updateBuildError(true);
+            }
           }
 
           if (repairing && workbenchStore.siteUUID === repairProject) {

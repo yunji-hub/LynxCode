@@ -81,6 +81,7 @@ export class KiwiShell {
     actionType: string,
     runDirHint: string = '',
   ): Promise<ExecutionResult> {
+    const startsPreview = actionType === 'start' || /\bnpm\s+(?:run\s+(?:dev|start|serve|preview)|start)\b/.test(command);
     if (!this.terminal) {
       return undefined;
     }
@@ -317,7 +318,7 @@ export class KiwiShell {
                   if (localPreview && !settled) {
                     priviews.updatePreviews(localPreview.url);
 
-                    if (/run\s+dev|npm\s+start|vite/.test(commandStr)) {
+                    if (startsPreview) {
                       /*
                        * dev server 启动后会常驻、永远不返回 END，
                        * 这里视为启动完成，否则 buildComplete 一直是 true，输入框会被永久禁用、
@@ -355,9 +356,9 @@ export class KiwiShell {
                     return;
                   }
                   // 同步终端输出到 store，让错误行识别 / 自动修复也能拿到内容
-                  const exitCode = typeof parsed.code === 'number' ? parsed.code : actionType === 'repair-validation' ? 1 : 0;
-                  if (actionType === 'repair-validation' && exitCode !== 0) {
-                    terminalBuffer += `\n[execution error] Verification exited with code ${exitCode}: ${command}\n`;
+                  const exitCode = typeof parsed.code === 'number' ? parsed.code : 1;
+                  if (exitCode !== 0) {
+                    terminalBuffer += `\n[execution error] Command exited with code ${exitCode}: ${command}\n`;
                   }
                   if (terminalBuffer) {
                     workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
@@ -405,12 +406,14 @@ export class KiwiShell {
           const response = await fetch(`http://${window.location.hostname}:3001/exec`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ files, projectId: workbenchStore.siteUUID || (sessionStorage.execProjectId ||= crypto.randomUUID()), cwd: runDirHint, start: actionType === "start" || /npm\s+run\s+dev/.test(commandStr), command: commandStr }),
+            body: JSON.stringify({ files, projectId: workbenchStore.siteUUID || (sessionStorage.execProjectId ||= crypto.randomUUID()), cwd: runDirHint, start: startsPreview, command: commandStr }),
           });
           if (!response.ok) {
-            toast.error(`${command}: ${response.status} - ${response.statusText}`, toastConfigNone);
-            terminal.write(coloredText.red(` ${command}: ${response.status} - ${response.statusText} \n`));
-            return { output: '', exitCode: 1, streamEnded: true };
+            const detail = (await response.text().catch(() => '')).slice(0, 16000);
+            const output = `Execution error: ${command}: HTTP ${response.status} ${response.statusText}\n${detail}`;
+            terminal.write(coloredText.red(output + '\n'));
+            workbenchStore.updateTerminalContent(output, diagnosticRound);
+            return { output, exitCode: 1, streamEnded: true };
           }
 
           if (!response.body) throw new Error('Execution response has no stream');
@@ -489,9 +492,12 @@ export class KiwiShell {
         } catch (error) {
           console.log('exe_npm error', error);
           this.#isStreaming = false;
-          return new Promise((resolve) => {
-            resolve({ output: '', exitCode: 1, streamEnded: false });
-          });
+          const output = `Execution error: ${command}\n${error instanceof Error ? error.message : String(error)}`;
+          this.terminal?.write(coloredText.red(output + '\n'));
+          workbenchStore.updateTerminalContent(output, diagnosticRound);
+          // Do not rerun an install after an ambiguous transport failure: the
+          // subprocess may still be running. Retain the actual failure instead.
+          return { output, exitCode: 1, streamEnded: true };
         } finally {
           this.#isStreaming = false;
           workbenchStore.setBuildComplete(false);

@@ -24,7 +24,6 @@ test('ordinary generation, prompt enhancement and titles disable thinking using 
     ['Deepseek', 'deepseek-v4.1-flash-1214', 'thinking', { type: 'disabled' }],
     ['Qwen', 'qwen4-max', 'enable_thinking', false],
     ['Qwen', 'qwen3.7-plus', 'enable_thinking', false],
-    ['Qwen', 'qwen3-coder-flash', 'enable_thinking', false],
     ['Qwen', 'qwen-plus', 'enable_thinking', false],
     ['Qwen', 'qwen-plus-2025-04-28', 'enable_thinking', false],
   ]) {
@@ -45,6 +44,7 @@ test('non-thinking legacy and fixed Instruct models do not receive unsupported t
     ['Kimi', 'moonshot-v1-8k'], ['Kimi', 'kimi-k2-0905-preview'],
     ['Qwen', 'qwen-max'], ['Qwen', 'qwen-turbo-0624'], ['Qwen', 'qwen-plus-2025-01-25'],
     ['Qwen', 'qwen2.5-7b-instruct'], ['Qwen', 'qwen3-235b-a22b-instruct-2507'],
+    ['Qwen', 'qwen3-coder-flash'], ['Qwen', 'qwen3-coder-plus'],
   ]) {
     const body = JSON.parse(context.buildRequest(options(provider, model)).body);
     assert.equal(body.thinking, undefined, model);

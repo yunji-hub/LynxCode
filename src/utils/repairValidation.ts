@@ -15,7 +15,9 @@ export function collectRepairDiagnostics(entries: any[], pattern: RegExp, ignore
     }
     // Verification failures must retain the complete captured log, including causes
     // far below a wrapper line and diagnostics without our keyword vocabulary.
-    const block = (/Repair verification failed|LYNX_DIAGNOSTICS_MISSING/i.test(raw) ? lines : [...selected].sort((a, b) => a - b).map(i => lines[i])).join('\n').trim();
+    pattern.lastIndex = 0;
+    const titledFailure = pattern.test(String(entry.title || '')) && !ignored(String(entry.title || ''));
+    const block = (/Repair verification failed|LYNX_DIAGNOSTICS_MISSING|Action execution failed/i.test(raw) || (selected.size === 0 && titledFailure) ? lines : [...selected].sort((a, b) => a - b).map(i => lines[i])).join('\n').trim();
     if (block) blocks.add(block);
   }
   return [...blocks].join('\n\n');
@@ -78,15 +80,62 @@ export function projectStyleIssues(files: Record<string, string>): string[] {
   const v3 = /^\D*3\./.test(version);
   if (!v3 && !v4) return [];
   if (!css.some(([,text]) => v4 ? /@import\s+["']tailwindcss["']/.test(text) : /@tailwind\s+utilities\b/.test(text))) issues.push(v4 ? 'Tailwind v4 CSS entry must import "tailwindcss".' : 'Tailwind v3 CSS entry is missing @tailwind utilities.');
+  const reachable = reachableProjectStyles(files);
+  if (reachable && !css.some(([path, text]) => reachable.has(path) && (v4 ? /@import\s+["']tailwindcss["']/.test(text) : /@tailwind\s+utilities\b/.test(text)))) {
+    issues.push('Tailwind stylesheet is not imported from the HTML/module entry. A CSS file existing on disk does not load it into the page.');
+  }
   const configs = Object.entries(files).filter(([p])=>/(?:postcss|vite)\.config\./.test(p)).map(([,t])=>t).join('\n');
   if (v4 && !/@tailwindcss\/(?:vite|postcss)/.test(configs)) issues.push('Tailwind v4 requires @tailwindcss/vite or @tailwindcss/postcss integration.');
   if (v3 && !/tailwindcss/.test(configs)) issues.push('Tailwind v3 PostCSS integration is missing.');
   return issues;
 }
 
+/** Follow literal local imports only. Alias/plugin-driven imports are left to
+ * Vite and the live preview rather than guessed at by this static check. */
+function reachableProjectStyles(files: Record<string, string>): Set<string> | undefined {
+  const normalize = (path: string) => {
+    const parts: string[] = [];
+    for (const part of path.split('/')) {
+      if (part === '..') parts.pop();
+      else if (part && part !== '.') parts.push(part);
+    }
+    return parts.join('/');
+  };
+  const html = (files['index.html'] || '').replace(/<!--[\s\S]*?-->/g, '');
+  const entries = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)]
+    .map(match => normalize(match[1].split(/[?#]/)[0])).filter(path => files[path] !== undefined);
+  if (!entries.length) return undefined;
+  const seen = new Set<string>();
+  const pending = [...entries];
+  for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (!/\brel\s*=\s*["']stylesheet["']/i.test(match[0])) continue;
+    const href = match[0].match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (href && !/^(?:[a-z]+:|\/\/)/i.test(href)) pending.push(normalize(href.split(/[?#]/)[0]));
+  }
+  while (pending.length) {
+    const path = pending.pop()!;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const text = (files[path] || '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const imports = /\.css$/.test(path)
+      ? [...text.matchAll(/@import\s+(?:url\(\s*)?["']([^"']+)["']/g)].map(match => match[1])
+      : [...text.matchAll(/\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map(match => match[1] || match[2]);
+    for (const specifier of imports) {
+      if (/^(?:@\/|~\/|#)/.test(specifier)) return undefined;
+      if (!specifier.startsWith('.') && !specifier.startsWith('/')) continue;
+      const target = normalize((specifier.startsWith('/') ? '' : path.slice(0, path.lastIndexOf('/') + 1)) + specifier.split(/[?#]/)[0]);
+      const candidates = [target, ...['.tsx','.ts','.jsx','.js','.css'].flatMap(ext => [target + ext, target + '/index' + ext])];
+      const resolved = candidates.find(candidate => files[candidate] !== undefined);
+      if (resolved) pending.push(resolved);
+    }
+  }
+  return seen;
+}
+
 export function hasBuildDiagnostic(output: string): boolean {
   return output.replace(/\x1b\[[0-9;]*m/g, '').split('\n').some(line =>
     !/Repair verification failed|Verification exited|\[exec\]|\[execution error\]|No specific compiler diagnostic|^\s*at\s/i.test(line)
+    && !/^\s*npm\s+(?:error|ERR!)\s+(?:code\s+\d+|command failed|command\s+(?:sh|cmd|bash)\b|path\s|A complete log)/i.test(line)
     && /error\s+TS\d+|(?:Syntax|Type|Reference|Range)Error|Unexpected token|Failed to (?:resolve|load)|Cannot find|Module not found|ERR!|npm error|error during build|\berror:|not recognized|not found|ENOENT|EACCES|EPERM/i.test(line));
 }
 

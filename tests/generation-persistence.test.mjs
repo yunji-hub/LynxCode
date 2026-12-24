@@ -88,8 +88,9 @@ test('streamed partial files never overwrite the persisted complete version', as
 });
 
 test('a failed file write is marked failed rather than complete', async () => {
+  const errors = atom([]);
   const ctx = context({ atom, map: atom, nodePath: path.posix, isElectron: false,
-    workbenchStore: { siteUUID: 'new-project', chatAppended: atom(true), readonlyAction: atom(false) },
+    workbenchStore: { siteUUID: 'new-project', chatAppended: atom(true), readonlyAction: atom(false), errorShellArr:errors, updateErrorShellArr:value=>errors.set(value), updateBuildError(){} },
     saveProjectEdits: async () => {} });
   helpers(ctx); load(ctx, 'src/lib/runtime/action-runner.ts', 'ActionRunner');
   const runner = new ctx.api.ActionRunner(() => ({}), {
@@ -100,6 +101,7 @@ test('a failed file write is marked failed rather than complete', async () => {
   runner.addAction(data);
   await runner.runAction(data);
   assert.equal(runner.actions.get()['0'].status, 'failed');
+  assert.match(errors.get()[0].content, /src\/App.tsx.*\n(?:Error: )?disk write failed/);
 });
 
 test('slow completion snapshots cannot replace later repairs or unrelated edited files', async () => {

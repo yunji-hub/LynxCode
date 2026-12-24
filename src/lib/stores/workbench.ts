@@ -486,6 +486,24 @@ export class WorkbenchStore {
 
   beginDiagnosticRound() { return this.#terminalStore.beginDiagnosticRound(); }
 
+  cancelResponseCommands(messageId: string) {
+    this.artifacts.get()[messageId]?.runner.cancelPendingCommands();
+  }
+
+  recordPreviewError(error: {message?: string; stack?: string}) {
+    const content = String(error?.stack || error?.message || '').trim();
+    if (!content) return;
+    const entries = this.errorShellArr.get();
+    if (!entries.some((entry: any) => entry?.content === content)) {
+      this.updateErrorShellArr([...entries, {title: error.message || 'Preview runtime error', content}].slice(-20));
+    }
+    this.updateBuildError(true);
+    const verification = this.repairResult.get();
+    if (verification?.status === 'passed') {
+      this.repairResult.set({...verification, status: 'failed', details: `Preview failed after build verification:\n${content}`});
+    }
+  }
+
   async verifyRepair(messageId: string, project: string, artifactMessageId: string, expectedFiles: Record<string, string>, baseline?: Record<string, string>) {
     const changedFiles = Object.keys(expectedFiles);
     this.repairResult.set({messageId, status: 'verifying', changedFiles});

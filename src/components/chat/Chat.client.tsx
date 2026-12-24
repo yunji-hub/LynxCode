@@ -514,6 +514,7 @@ export const ChatImpl = memo(
       } catch { return; }
 
       const { type, error, payload = {}, offset = {}, data = {} } = event.data || {};
+      if (['iframe_runtime_error', 'iframe_runtime_console_error'].includes(type) && !trustedPreview) return;
 
       /** ---------- handlers 映射表 ---------- */
       const handlers: Record<string, (params: any) => void> = {
@@ -523,29 +524,11 @@ export const ChatImpl = memo(
         },
         /** iframe 错误 */
         iframe_runtime_error: ({ error }) => {
-          if (error?.stack) {
-            const tempBuildError = [...workbenchStore.errorShellArr.get()];
-            tempBuildError[1] = {
-              title: error.message,
-              content: error.stack || error.message,
-            };
-            workbenchStore.updateErrorShellArr(tempBuildError);
-            workbenchStore.updateBuildError(true);
-
-          }
+          workbenchStore.recordPreviewError(error);
         },
         /** iframe console 错误 */
         iframe_runtime_console_error: ({ error }) => {
-          if (error?.stack) {
-            const tempBuildError = [...workbenchStore.errorShellArr.get()];
-            tempBuildError[1] = {
-              title: error.message,
-              content: error.stack || error.message,
-            };
-            workbenchStore.updateErrorShellArr(tempBuildError);
-            workbenchStore.updateBuildError(true);
-
-          }
+          workbenchStore.recordPreviewError(error);
         },
 
         // 预览页打开事件

@@ -19,7 +19,7 @@ export interface ParsedCommand {
 }
 
 /** 匹配开头的 cd 片段：cd xxx && / cd xxx ; / cd xxx\n */
-const CD_PREFIX_REGEX = /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s&;|]+))\s*(?:&&|;|\|\|)\s*/i;
+const CD_PREFIX_REGEX = /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s&;|]+))\s*&&\s*/i;
 
 /** 匹配开头的 cd 片段（无后续命令，仅切换目录） */
 const CD_ONLY_REGEX = /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s&;|]+))\s*$/i;

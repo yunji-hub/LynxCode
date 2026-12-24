@@ -22,12 +22,16 @@ const sse = (content, reason = 'stop') => new Response(`data: ${JSON.stringify({
 test('maximum-output configuration preserves all input and the selected model', () => {
   const context = load(['src/lib/llm.ts']);
   for (const [provider, model, maximum, field] of [
-    ['Kimi', 'kimi-k2.6', 640000, 'max_completion_tokens'],
-    ['Kimi', 'kimi-k2.6-preview', 640000, 'max_completion_tokens'],
+    ['Kimi', 'kimi-k2.6', 262144, 'max_completion_tokens'],
+    ['Kimi', 'kimi-k2.6-preview', 262144, 'max_completion_tokens'],
     ['Kimi', 'kimi-k2.5', 262144, 'max_completion_tokens'],
     ['Qwen', 'qwen4-max', 131072, 'max_tokens'],
     ['Qwen', 'qwen3.7-plus', 131072, 'max_tokens'],
     ['Qwen', 'qwen3.6-plus', 65536, 'max_tokens'],
+    ['Qwen', 'qwen3.7-max', 131072, 'max_tokens'],
+    ['Deepseek', 'deepseek-flash', 393216, 'max_tokens'],
+    ['Deepseek', 'deepseek-v4-pro', 393216, 'max_tokens'],
+    ['Kimi', 'moonshot-v1-32k', 32768, 'max_tokens'],
   ]) {
     const content = '完整需求'.repeat(100000);
     const body = JSON.parse(context.buildRequest({ provider, model, maxTokens: 100, messages: [{ role: 'user', content }] }).body);
@@ -47,13 +51,33 @@ test('legacy caps are calibrated only from explicit endpoint errors, cached per 
     if (body.max_tokens > 8192) return new Response(JSON.stringify({ error: { message: 'Range of max_tokens should be [1, 8192]' } }), { status: 400 });
     return sse('完整回复');
   } });
-  const options = { provider: 'Qwen', model: 'qwen-old-snapshot', apiKey: 'test', messages: [{ role: 'user', content: '需求' }] };
+  const options = { provider: 'Qwen', model: 'qwen-old-snapshot', apiKey: 'test', maxTokens:1048576, messages: [{ role: 'user', content: '需求' }] };
   for (let i = 0; i < 2; i++) assert.equal(await (await context.streamChat(options)).text(), '完整回复');
   assert.deepEqual(requests.map((r) => r.body.max_tokens), [1048576, 8192, 8192]);
   assert.ok(requests.every((r) => r.body.model === options.model && r.body.messages[0].content === '需求'));
   await (await context.streamChat({ ...options, baseUrl: 'https://other.example/v1' })).text();
   assert.equal(requests[3].body.max_tokens, 1048576);
   assert.equal(context.reportedTokenCeiling('Range of input length should be [1, 8192]'), undefined);
+});
+
+test('unknown model limits use provider defaults, never another model context window', () => {
+  const context = load(['src/lib/llm.ts']);
+  for (const [provider, model] of [['Qwen','qwen-old-unknown'],['Kimi','kimi-future-model']]) {
+    const body = JSON.parse(context.buildRequest({provider,model,messages:[{role:'user',content:'keep all input'}]}).body);
+    assert.equal(body.max_tokens,undefined);
+    assert.equal(body.max_completion_tokens,undefined);
+    assert.equal(body.model,model);
+  }
+});
+
+test('a truncated model stream fails instead of silently completing generation', async () => {
+  const context = load(['src/lib/llm.ts'],{fetch:async()=>new Response('data: {"choices":[{"delta":{"content":"partial source"}}]}\n\n')});
+  const response = await context.streamChat({provider:'Qwen',model:'qwen-plus',messages:[]});
+  await assert.rejects(response.text(),error=>error.code==='MODEL_STREAM_INTERRUPTED');
+  let reason;
+  const delivered=await context.streamChat({provider:'Qwen',model:'qwen-plus',messages:[],onFinishReason:value=>{reason=value;}});
+  assert.equal(await delivered.text(),'partial source');
+  assert.equal(reason,'stream_interrupted');
 });
 
 test('final text sharing an SSE length event survives, including split UTF-8 bytes', async () => {
@@ -76,7 +100,7 @@ test('context corrections use exact server counts, preserve input and never perm
     if (requests.length === 2) return new Response("This model's maximum context length is 32768 tokens. However, you requested 38192 tokens (30000 in the messages, 8192 in the completion).", { status: 400 });
     return sse('complete');
   } });
-  const options = { provider: 'Qwen', model: 'legacy-context', messages: [{ role: 'user', content: 'never shorten this' }] };
+  const options = { provider: 'Qwen', model: 'legacy-context', maxTokens:1048576, messages: [{ role: 'user', content: 'never shorten this' }] };
   assert.equal(await (await context.streamChat(options)).text(), 'complete');
   assert.deepEqual(requests.map((r) => r.max_tokens), [1048576, 8192, 2768]);
   assert.ok(requests.every((r) => r.messages[0].content === 'never shorten this'));

@@ -28,7 +28,7 @@ export type StreamChatOptions = {
   onFinishReason?: (reason: string) => void;
 };
 
-/** Official specifications checked 2026-12-23. Unknown/legacy snapshots are
+/** Official specifications checked 2026-12-24. Unknown/legacy snapshots are
  * negotiated against the selected endpoint's explicit parameter range, never
  * assigned another model's limits. No messages are shortened or models changed.
  * https://platform.kimi.com/docs/api/chat
@@ -41,21 +41,25 @@ export function modelOutputCeiling(provider: string, model: string, thinking = f
     // Kimi automatically reduces generation to the remaining context. K2's
     // context ceiling is not a promise of this many visible output tokens.
     if (/^kimi-k3(?:[.-]|$)/.test(id)) return 1048576;
-    // User-requested ceiling, not an official K2.6 capacity claim. The API's
-    // remaining-context handling and explicit range correction still apply.
-    if (/^kimi-k2\.6(?:$|-)/.test(id)) return 640000;
+    // 640000 cannot increase a 256K context window. This is an upper bound,
+    // not a claim that 256K visible output fits alongside the user's input.
     if (/^kimi-k2(?:[.-]|$)/.test(id)) return 262144;
     const legacy = /^moonshot-v1-(8|32|128)k(?:-vision-preview)?$/.exec(id);
     if (legacy) return Number(legacy[1]) * 1024;
-    return 1048576;
+    return undefined;
+  }
+  if (provider === 'Deepseek') {
+    // Official V4 API: max_tokens 1..393216 (384K), including thinking.
+    if (/^deepseek-(?:flash|v4(?:[.-]|$))/.test(id)) return 393216;
+    return undefined; // Never apply V4's limit to historical/custom models.
   }
   if (provider !== 'Qwen') return undefined;
   if (/^qwen4-max(?:$|-)/.test(id)) return thinking ? 262144 : 131072;
-  if (/^qwen(?:3\.8-(?:max|flash)|3\.7-plus)(?:$|-)/.test(id)) return 131072;
+  if (/^qwen(?:3\.8-(?:max|flash)|3\.7-(?:max|plus))(?:$|-)/.test(id)) return 131072;
   if (/^qwen(?:3\.7-flash|3\.6-(?:plus|flash|35b-a3b)|3\.5-(?:plus|flash))(?:$|-)/.test(id)) return 65536;
-  // The API's model-specific error is authoritative for older snapshots,
-  // region-specific deployments and models added after this release.
-  return 1048576;
+  // For an unknown Qwen snapshot the official default is its maximum output.
+  // Omit the field rather than inventing a 1M limit and paying for a 400 retry.
+  return undefined;
 }
 
 export function reportedTokenCeiling(detail: string): number | undefined {
@@ -94,7 +98,7 @@ export function isReasoningOnlyModel(provider: string, model: string): boolean {
 function qwenSupportsThinkingToggle(model: string): boolean {
   const id = model.toLowerCase();
   // Fixed Instruct and legacy models have no thinking mode to disable.
-  if (/(?:^|-)instruct(?:$|-)/.test(id)) return false;
+  if (/(?:^|-)instruct(?:$|-)/.test(id) || /^qwen3-coder(?:$|-)/.test(id)) return false;
   if (/^qwen[3-9]/.test(id) || /^qwen-flash(?:$|-)/.test(id)) return true;
   if (/^qwen-(?:plus|turbo)(?:$|-latest$)/.test(id)) return true;
   const snapshot = /^qwen-(?:plus|turbo)-(\d{4}-\d{2}-\d{2})$/.exec(id);
@@ -313,11 +317,12 @@ function buildRequest(opts: StreamChatOptions): { url: string; headers: Record<s
   };
 
   const ceiling = modelOutputCeiling(opts.provider, opts.model, !disableThinking);
-  if (ceiling) {
-    const key = `${baseUrl}\0${opts.provider}\0${opts.model}\0${disableThinking}`;
-    const field = opts.provider === 'Kimi' ? 'max_completion_tokens' : 'max_tokens';
+  const key = `${baseUrl}\0${opts.provider}\0${opts.model}\0${disableThinking}`;
+  const knownLimit = endpointOutputLimits.get(key) ?? ceiling;
+  if (knownLimit) {
+    const field = outputTokenField(opts.provider, opts.model);
     delete openAiBody.max_tokens;
-    openAiBody[field] = endpointOutputLimits.get(key) ?? ceiling;
+    openAiBody[field] = knownLimit;
   }
 
   applyThinkingForOpenAi(opts.provider, opts.model, openAiBody, disableThinking);
@@ -353,6 +358,12 @@ function extractDeltaText(format: ApiFormat, parsed: any): string | null {
   } catch {
     return null;
   }
+}
+
+function outputTokenField(provider: string, model: string): string {
+  // Moonshot-v1 predates the newer completion parameter; keep its documented
+  // max_tokens field instead of assuming all Kimi models share one contract.
+  return provider === 'Kimi' && !/^moonshot-v1-/i.test(model) ? 'max_completion_tokens' : 'max_tokens';
 }
 
 /**
@@ -411,6 +422,13 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
           }
           if (done) {
             if (!finished && buffer.trim()) processLine(buffer.trim());
+            if (!finished) {
+              // Deliver queued bytes before signalling the interruption, just
+              // as for a token-limit finish. Otherwise controller.error drops
+              // the final received file bytes before useChat can preserve them.
+              if (onFinishReason) onFinishReason('stream_interrupted');
+              else throw Object.assign(new Error('模型响应流意外中断，未收到结束标记；已接收的文件会保留，请检查网络后继续。'), {code: 'MODEL_STREAM_INTERRUPTED'});
+            }
             break;
           }
         }
@@ -439,11 +457,11 @@ export async function streamChat(opts: StreamChatOptions): Promise<Response> {
   });
   let response = await send(body);
   let requestBody = body;
-  for (let correction = 0; correction < 2 && response.status === 400 && ['Kimi', 'Qwen'].includes(opts.provider); correction++) {
+  for (let correction = 0; correction < 2 && response.status === 400 && ['Kimi', 'Qwen', 'Deepseek'].includes(opts.provider); correction++) {
     const detail = await response.clone().text();
     const limit = reportedTokenCeiling(detail);
     const request = JSON.parse(requestBody);
-    const field = opts.provider === 'Kimi' ? 'max_completion_tokens' : 'max_tokens';
+    const field = outputTokenField(opts.provider, opts.model);
     const available = limit ?? reportedRemainingOutput(detail);
     if (available && request[field] > available) {
       const key = `${getProviderBaseUrl(opts.provider, opts.baseUrl)}\0${opts.provider}\0${opts.model}\0${thinkingDisabled(opts)}`;

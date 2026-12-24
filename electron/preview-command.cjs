@@ -3,7 +3,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 async function preparePreviewCommand(command, runDir, projectDir, editorDir) {
-  const match = command.trim().match(/^npm\s+run\s+([\w:-]+)(?:\s|$)/);
+  const match = command.trim().match(/^npm\s+run\s+([\w:-]+)(?:\s|$)/) || command.trim().match(/^npm\s+(start)(?:\s|$)/);
   if (!match) return command;
   const pkg = JSON.parse(await fs.readFile(path.join(runDir, 'package.json'), 'utf8'));
   const script = pkg.scripts?.[match[1]] || '';

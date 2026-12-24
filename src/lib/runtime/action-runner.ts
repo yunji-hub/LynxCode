@@ -149,12 +149,18 @@ export class ActionRunner {
   }
 
   // 等待 ending streaming 结束（复用）
-  private async waitEndingStreaming() {
-    while (workbenchStore.nowEndingStreaming) {
+  private async waitEndingStreaming(signal?: AbortSignal) {
+    while (workbenchStore.nowEndingStreaming && !signal?.aborted) {
       await this.delay(100);
     }
     // 小延迟以避免竞态（保留原逻辑）
     await this.delay(80);
+  }
+
+  cancelPendingCommands() {
+    for (const action of Object.values(this.actions.get())) {
+      if (['shell', 'start'].includes(action.type) && ['pending', 'running'].includes(action.status)) action.abort();
+    }
   }
 
   private exitCode() {
@@ -248,6 +254,13 @@ export class ActionRunner {
 
     try {
       if (action.type === 'shell' || action.type === 'start') {
+        // Replacement responses may discard commands while file output is
+        // still streaming. Never execute or diagnose a discarded command.
+        await this.waitEndingStreaming(action.abortSignal);
+        if (action.abortSignal.aborted) {
+          this.#updateAction(actionId, {status: 'aborted'});
+          return;
+        }
         if (Object.entries(this.actions.get()).some(([id, previous]) => id !== actionId && ['shell', 'start'].includes(previous.type) && previous.status === 'failed')) {
           throw new Error('A prerequisite command failed. Resolve its error before starting the preview.');
         }
@@ -281,7 +294,18 @@ export class ActionRunner {
         status: isStreaming ? 'running' : action.abortSignal.aborted ? 'aborted' : 'complete',
       });
     } catch (error) {
-      this.#updateAction(actionId, { status: 'failed', error: error instanceof Error ? error.message : String(error) });
+      const details = error instanceof Error ? error.message : String(error);
+      this.#updateAction(actionId, { status: 'failed', error: details });
+      // A red action card is not enough: validation/portability/disk failures
+      // may never produce terminal output, but must still enter the repair flow.
+      if (!action.abortSignal.aborted) {
+        const content = `Action execution failed (${action.type}): ${action.type === 'file' ? action.filePath : action.content}\n${details}`;
+        const errors = workbenchStore.errorShellArr.get();
+        if (!errors.some((entry: any) => entry?.content === content)) {
+          workbenchStore.updateErrorShellArr([...errors, {title: 'Action execution failed', content}]);
+        }
+        workbenchStore.updateBuildError(true);
+      }
       logger.error(`[${action.type}]:Action failed\n\n`, error);
 
       // re-throw the error to be caught in the promise chain
@@ -431,11 +455,7 @@ export class ActionRunner {
       }
     }
     editRunAction.set(false);
-    try {
-      await workbenchStore.saveAllFiles();
-    } catch (error) {
-      console.error('Failed to save all files\n\n', error);
-    }
+    await workbenchStore.saveAllFiles();
 
     if (isManage.get() > 1) {
       if (workbenchStore.chatCreated || (!workbenchStore.chatCreated && !workbenchStore.chatAppended.get())) {
@@ -455,7 +475,7 @@ export class ActionRunner {
     logger.debug(`${action.type} Shell Response: [exit code:${resp?.exitCode}]`);
 
     if (resp?.exitCode != 0) {
-      throw new Error('Failed To Start Application');
+      throw new Error(resp?.output || 'Failed To Start Application');
     }
     return resp;
   }
@@ -489,6 +509,7 @@ export class ActionRunner {
         logger.debug('Created folder', folder);
       } catch (error) {
         logger.error('Failed to create folder\n\n', error);
+        throw error;
       } finally {
       }
     }

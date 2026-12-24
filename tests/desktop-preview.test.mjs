@@ -19,6 +19,8 @@ test('desktop Vite preview preserves original configuration and loads the portab
     assert.match(config, /file:\/\/\/.*editor-plugin.mjs/);
     assert.match(config, /leases: false/);
     assert.match(config, /config.plugins/);
+    await writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { start: 'vite --host' } }));
+    assert.equal(await preparePreviewCommand('npm start', root, root, root),'npm start -- --config .lynx-editor.config.mjs');
     await writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'other-server' } }));
     assert.equal(await preparePreviewCommand('npm run dev', root, root, root), 'npm run dev');
   } finally { await rm(root, { recursive: true, force: true }); }

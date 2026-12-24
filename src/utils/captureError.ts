@@ -17,6 +17,14 @@ const keywords = [
   'could not',
   'should not',
   'vite: not found',
+  'not recognized',
+  'missing script',
+  'ENOENT',
+  'EACCES',
+  'EPERM',
+  'EADDRINUSE',
+  '找不到',
+  '无法将',
 ];
 export const regexCaptureError = new RegExp(`(?:^|[^a-zA-Z0-9_-]|[a-z])(${keywords.join('|')})(?![a-z])`, 'i');
 
