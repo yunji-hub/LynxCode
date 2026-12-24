@@ -101,6 +101,8 @@ export function useChatHistory() {
   const [isSetTitle, setIsSetTitle] = useState(false);
   const [chatInfo, setChatInfo] = useState<any>(null);
   const savedFileSnapshots = useRef(new Map<string, string>());
+  const historyStartup = useRef<{ project: string; files: Record<string, string> }>();
+  const historyStartupStarted = useRef(false);
 
   /*
    * 本地模式判定：开源版本地运行时没有后端项目接口，
@@ -108,6 +110,32 @@ export function useChatHistory() {
    * 判定依据：IndexedDB 可用，且未配置后端代理地址（VITE_API_PROXY_URL）。
    */
   const isLocalMode = Boolean(db) && !import.meta.env.VITE_API_PROXY_URL;
+
+  useEffect(() => {
+    const startup = historyStartup.current;
+    if (!ready || !startup || historyStartupStarted.current) return;
+    historyStartupStarted.current = true;
+    const notice = toast.loading('正在检查历史项目并启动预览…');
+    void (async () => {
+      try {
+        const saved = await getProjectCommands(startup.project);
+        if (workbenchStore.siteUUID !== startup.project) return;
+        const commands = resolveHistoryCommands(saved, initialMessages, startup.files);
+        if (!commands.some(command => command.type === 'start')) {
+          throw new Error('历史项目未保存可用的预览启动指令，请补充启动指令后重试。');
+        }
+        await workbenchStore.restartHistory(commands);
+        if (workbenchStore.siteUUID !== startup.project) return;
+        workbenchStore.currentView.set('preview');
+        toast.update(notice, { render: '历史项目预览已启动', type: 'success', isLoading: false, autoClose: 3000 });
+      } catch (error: any) {
+        if (workbenchStore.siteUUID !== startup.project) return;
+        toast.update(notice, { render: `历史项目启动失败：${error?.message || error}。可点击左侧指令重试。`, type: 'error', isLoading: false, autoClose: false });
+      } finally {
+        if (workbenchStore.siteUUID !== startup.project) toast.dismiss(notice);
+      }
+    })();
+  }, [ready, initialMessages]);
 
   const chatInfoFailed = (error: any) => {
     if (auth.window === 'app') {
@@ -182,8 +210,9 @@ export function useChatHistory() {
             // 打开工作台并默认停在代码视图，让用户直接看到项目代码
             workbenchStore.currentView.set('code');
             workbenchStore.showWorkbench.set(true);
-            // Viewing a saved conversation must not replay npm commands, rewrite
-            // its statuses or replace saved diagnostics. Explicit clicks can start it.
+            // Start only after the workbench/terminal has mounted. Historical actions
+            // remain read-only; this is a separate runtime startup, not action replay.
+            historyStartup.current = { project: workbenchStore.siteUUID, files: restoredFiles };
           } catch (error: any) {
             chatInfoFailed(error);
           } finally {

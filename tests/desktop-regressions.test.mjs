@@ -44,11 +44,12 @@ test('old React history without recorded commands falls back to its actual Vite 
 
 test('desktop history writes restored files before commands and cancels when project changes', async () => {
   const calls = [];
-  const ctx = vm.createContext({ isElectron: true, electronAPI: { writeFile: async (...args) => calls.push(['file', ...args]) } });
+  const ctx = vm.createContext({ setTimeout, clearTimeout, isElectron: true, electronAPI: { writeFile: async (...args) => calls.push(['file', ...args]) } });
   const source = read('src/lib/stores/workbench.ts');
   const method = source.slice(source.indexOf('  async restartHistory('), source.indexOf('  fastPopulateFiles(')).replace(/#previewsStore/g, 'previews');
   vm.runInContext(stripTypeScriptTypes(`globalThis.Harness = class { ${method} };`, { mode: 'transform' }), ctx);
   const store = new ctx.Harness();
+  store.previews = {};
   store.siteUUID = 'project-a';
   store.files = { get: () => ({ '/home/project/src/App.tsx': { type: 'file', content: 'latest' } }) };
   store.kiwiTerminal = { ready: async () => {}, stopProject: async () => calls.push(['stop']), executeCommand: async (...args) => { calls.push(['command', ...args]); return { exitCode: 0 }; } };
@@ -73,4 +74,35 @@ test('desktop history startup is not mistaken for replaying an old generation ac
   vm.runInContext(stripTypeScriptTypes(`globalThis.check = function(command, runLastMessagetId, actionType) { ${guard} return 'execute'; };`, { mode: 'transform' }), ctx);
   assert.equal(ctx.check('npm run dev', 'history-restart', 'start'), 'execute');
   assert.equal(ctx.check('npm run dev', 'stale-action', 'start').streamEnded, true);
+});
+
+
+test('history startup reuses a responsive preview without writing files or running commands', async () => {
+  const source = read('src/lib/stores/workbench.ts');
+  const method = source.slice(source.indexOf('  async restartHistory('), source.indexOf('  fastPopulateFiles(')).replace(/#previewsStore/g, 'previews');
+  const calls = [];
+  const ctx = vm.createContext({ setTimeout, clearTimeout, AbortSignal, fetch: async () => ({ok:true}), isElectron:true, electronAPI:{} });
+  vm.runInContext(stripTypeScriptTypes(`globalThis.Harness = class { ${method} };`, {mode:'transform'}), ctx);
+  const store = new ctx.Harness();
+  store.siteUUID = 'same-project';
+  store.files = {get:()=>({})};
+  store.previews = {previews:{get:()=> 'http://localhost:5173/'}};
+  store.kiwiTerminal = {ready:async()=>calls.push('ready'),executeCommand:async()=>calls.push('command')};
+  await store.restartHistory([{command:'npm run dev',cwd:'',type:'start'}]);
+  assert.deepEqual(calls,[]);
+});
+
+test('history startup stops at a failed installation and reports its real error', async () => {
+  const source = read('src/lib/stores/workbench.ts');
+  const method = source.slice(source.indexOf('  async restartHistory('), source.indexOf('  fastPopulateFiles(')).replace(/#previewsStore/g, 'previews');
+  const calls = [];
+  const ctx = vm.createContext({setTimeout,clearTimeout,isElectron:false});
+  vm.runInContext(stripTypeScriptTypes(`globalThis.Harness = class { ${method} };`,{mode:'transform'}),ctx);
+  const store = new ctx.Harness();
+  store.siteUUID = 'project';
+  store.files = {get:()=>({})};
+  store.previews = {};
+  store.kiwiTerminal = {ready:async()=>{},terminal:{write(){}},executeCommand:async command=>{calls.push(command);return {exitCode:1,output:'npm ERR! ERESOLVE dependency conflict'};}};
+  await assert.rejects(store.restartHistory([{command:'npm install',cwd:'',type:'shell'},{command:'npm run dev',cwd:'',type:'start'}]),/ERESOLVE/);
+  assert.deepEqual(calls,['npm install']);
 });

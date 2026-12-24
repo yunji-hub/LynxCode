@@ -350,7 +350,20 @@ export class WorkbenchStore {
   async restartHistory(commands: { command: string; cwd: string; type: 'shell' | 'start' }[]) {
     const project = this.siteUUID;
     const files = Object.entries(this.files.get());
-    await this.kiwiTerminal.ready();
+    const activePreview = this.#previewsStore.previews?.get();
+    if (activePreview) {
+      try {
+        const response = await fetch(activePreview, { signal: AbortSignal.timeout(3000), cache: 'no-store' });
+        if (response.ok && this.siteUUID === project) return;
+      } catch { /* The previous preview stopped; start it again below. */ }
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        this.kiwiTerminal.ready(),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('执行终端未就绪，请重新打开项目后重试')), 15000); }),
+      ]);
+    } finally { clearTimeout(timer); }
     if (this.siteUUID !== project) return;
     if (isElectron && electronAPI) {
       await this.kiwiTerminal.stopProject();
@@ -366,7 +379,7 @@ export class WorkbenchStore {
       const result = await this.kiwiTerminal.executeCommand(command.command, this.#previewsStore, 'history-restart', command.type, command.cwd);
       if (!result || result.exitCode !== 0) {
         this.kiwiTerminal.terminal?.write('\r\n[Command failed; history startup stopped.]\r\n');
-        return;
+        throw new Error(`${command.command} 执行失败（退出码 ${result?.exitCode ?? '未知'}）：${result?.output?.slice(-1500) || '未返回执行结果'}`);
       }
     }
   }

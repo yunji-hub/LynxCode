@@ -51,11 +51,11 @@ test('embedded preview disables browser opening even after CLI/config options ar
   assert.equal(config.preview.port,4000);
 });
 
-test('history viewing does not automatically execute saved startup commands',()=>{
+test('history restoration schedules separate startup after the workbench is ready',()=>{
   const source=fs.readFileSync('src/lib/persistence/useChatHistory.ts','utf8');
   const local=source.slice(source.indexOf('      if (isLocalMode) {'),source.indexOf('      (async () => {',source.indexOf('      if (isLocalMode) {')+60));
   assert.ok(source.includes('workbenchStore.restoreConversationPresentation(localMessages)'));
-  assert.ok(!local.includes('restartHistory('));
+  assert.ok(local.includes('historyStartup.current ='));
 });
 
 test('repair record renders the original problem groups without collapsing them into one log',()=>{
