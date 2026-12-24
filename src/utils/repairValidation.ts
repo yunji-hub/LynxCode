@@ -1,16 +1,22 @@
 /** Re-read diagnostics after queued writes/saves, instead of using a React render's stale closure. */
 export function collectRepairDiagnostics(entries: any[], pattern: RegExp, ignored: (line: string) => boolean): string {
-  const result = new Set<string>();
+  const blocks = new Set<string>();
   for (const entry of entries) {
-    if (!entry?.title) continue;
-    const lines = (Array.isArray(entry.content) ? entry.content : String(entry.content || entry.title).split('\n'))
-      .map((line: any) => String(line).replace(/\x1b\[[0-9;]*m/g, '').trim());
+    if (!entry) continue;
+    const raw = Array.isArray(entry.content) ? entry.content.join('\n') : String(entry.content || entry.title || '');
+    const lines = raw.replace(/\x1b\[[0-9;]*m/g, '').split('\n');
+    const selected = new Set<number>();
     for (let index = 0; index < lines.length; index++) {
-      if (!pattern.test(lines[index]) || ignored(lines[index])) continue;
-      for (const line of lines.slice(Math.max(0, index - 1), index + 5)) if (line) result.add(line);
+      pattern.lastIndex = 0;
+      if (!pattern.test(lines[index]) || ignored(lines[index]) || /^\s*at\s+/.test(lines[index])) continue;
+      for (let i = Math.max(0, index - 3); i < Math.min(lines.length, index + 14); i++) {
+        if (!/^\s*at\s+/.test(lines[i])) selected.add(i);
+      }
     }
+    const block = [...selected].sort((a, b) => a - b).map(i => lines[i]).join('\n').trim();
+    if (block) blocks.add(block);
   }
-  return [...result].join('\n');
+  return [...blocks].join('\n\n');
 }
 
 export function repairValidationCommand(files: Record<string, string>): string {
@@ -36,6 +42,6 @@ export async function validateRepair(options: {
   const files = options.files();
   const result = await options.execute(repairValidationCommand(files));
   if (!options.isCurrent()) throw new Error('Repair cancelled: project changed.');
-  if (!result || result.exitCode !== 0) throw new Error(result?.output ? `Repair verification failed: ${result.output.slice(-1000)}` : 'Repair verification did not complete successfully.');
+  if (!result || result.exitCode !== 0) throw new Error(result?.output ? `Repair verification failed: ${result.output.length > 24000 ? result.output.slice(0, 20000) + '\n[Middle of build log omitted]\n' + result.output.slice(-4000) : result.output}` : 'Repair verification did not complete successfully.');
   if (JSON.stringify(options.files()) !== JSON.stringify(files)) throw new Error('Source changed during verification; run verification again.');
 }

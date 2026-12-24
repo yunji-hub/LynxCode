@@ -176,10 +176,54 @@ test('workbench validation waits for file actions and disk writes before buildin
 test('workbench never starts validation after disk-write failure or restarts preview after failed build', async () => {
   const failedWrite=workbenchHarness({write:async()=>{throw new Error('disk failure');}});
   await assert.rejects(failedWrite.harness.verifyRepair('request','project','response',{}),/disk failure/);
-  assert.equal(failedWrite.calls.length,0);
+  assert.equal(failedWrite.calls.filter(call => !['errors','buildError'].includes(call[0])).length,0);
   assert.equal(failedWrite.states.at(-1).status,'failed');
   const failedBuild=workbenchHarness({exitCode:1});
   await assert.rejects(failedBuild.harness.verifyRepair('request','project','response',{}),/TS2305/);
-  assert.equal(failedBuild.calls.length,1);
+  assert.equal(failedBuild.calls.filter(call => !['errors','buildError'].includes(call[0])).length,1);
   assert.equal(failedBuild.states.at(-1).status,'failed');
+});
+
+
+test('parser syntax diagnostics preserve exact source location and code rather than Babel stack frames', () => {
+  const { collectRepairDiagnostics } = helpers();
+  const captureContext = load('src/utils/captureError.ts');
+  const capture = vm.runInContext('({regexCaptureError, isIgnoredError})', captureContext);
+  const text = '[plugin:lynx-local-editor] Unexpected token, expected "," (179:116)\nC:/Users/test/project/src/pages/Document.tsx:179:116\n177| <div>\n178| <label>Type</label>\n179| <select onChange={e => setForm({ type: e.target.value as DocumentType )}>\n   | ^\n180| </select>\n' + Array(100).fill('    at TypeScriptParserMixin.raise (node_modules/@babel/parser/lib/index.js:6624:19)').join('\n');
+  const result = collectRepairDiagnostics([{title:'parser',content:text}], capture.regexCaptureError, capture.isIgnoredError);
+  assert.match(result, /Unexpected token/);
+  assert.match(result, /Document.tsx:179:116/);
+  assert.match(result, /setForm/);
+  assert.ok(!result.includes('TypeScriptParserMixin'));
+  assert.equal(capture.isIgnoredError('    at TypeScriptParserMixin.raise (parser.js:1)'), true);
+});
+
+test('failed verification keeps earliest causal error even with a long parser stack', async () => {
+  const { validateRepair } = helpers();
+  const output = 'src/pages/Document.tsx:179:116 Unexpected token\n' + '    at parser internal frame\n'.repeat(2000);
+  await assert.rejects(validateRepair({waitForWrites:async()=>{}, save:async()=>{},
+    files:()=>({'package.json':'{"scripts":{"build":"vite build"}}'}), isCurrent:()=>true,
+    execute:async()=>({exitCode:1,output})}), /Document.tsx:179:116 Unexpected token/);
+});
+
+
+test('failed repair publishes fresh verification diagnostics and remembers attempted files', async () => {
+  const {harness,states,calls} = workbenchHarness({exitCode:1});
+  await assert.rejects(harness.verifyRepair('request','project','response',{'icons.ts':'export const CodeIcon = 1;'}), /TS2305/);
+  const result = states.at(-1);
+  assert.equal(result.status, 'failed');
+  assert.match(result.details, /TS2305/);
+  assert.deepEqual(Array.from(result.changedFiles), ['icons.ts']);
+  assert.ok(calls.some(call => call[0] === 'errors' && call[1] === 1));
+  assert.ok(calls.some(call => call[0] === 'buildError' && call[1] === true));
+});
+
+test('preview restart failure cannot pass repair or discard its cause', async () => {
+  const {harness,states} = workbenchHarness();
+  harness.kiwiTerminal.executeCommand = async (_cmd,_previews,_id,type) => type === 'start'
+    ? {exitCode:1,output:'EADDRINUSE: preview could not bind port'} : {exitCode:0,output:'build ok'};
+  await assert.rejects(harness.verifyRepair('request','project','response',{}), /EADDRINUSE/);
+  assert.equal(states.at(-1).status, 'failed');
+  assert.match(states.at(-1).details, /EADDRINUSE/);
+  assert.ok(!states.some(state => state.status === 'passed'));
 });

@@ -59,7 +59,7 @@ export class WorkbenchStore {
   #npmInstallCount: WritableAtom<number> = atom(0); // 记录npm install的次数
   #npmBuildCount: WritableAtom<number> = atom(0); // 记录npm build的次数
   endingStreaming: WritableAtom<boolean> = atom(false); // 是否结束了流式输出
-  repairResult = atom<{messageId: string; status: 'verifying' | 'passed' | 'failed'} | null>(null);
+  repairResult = atom<{messageId: string; status: 'verifying' | 'passed' | 'failed'; details?: string; changedFiles?: string[]} | null>(null);
   #fixProblems: WritableAtom<boolean> = atom(false); // 是否需要修复问题
   runEditAction: WritableAtom<boolean> = atom(false); // TODO delete 是否正在运行edit action
   readonlyAction: WritableAtom<boolean> = atom(false); // action的执行状态
@@ -487,7 +487,8 @@ export class WorkbenchStore {
   beginDiagnosticRound() { return this.#terminalStore.beginDiagnosticRound(); }
 
   async verifyRepair(messageId: string, project: string, artifactMessageId: string, expectedFiles: Record<string, string>) {
-    this.repairResult.set({messageId, status: 'verifying'});
+    const changedFiles = Object.keys(expectedFiles);
+    this.repairResult.set({messageId, status: 'verifying', changedFiles});
     const currentFiles = () => Object.fromEntries(Object.entries(this.files.get())
       .filter(([path, file]) => file?.type === 'file' && !file.isBinary && !/\/(node_modules|dist|\.git)\//.test(path))
       .map(([path, file]) => [path.replace(/^\/home\/project\//, ''), (file as any).content]));
@@ -531,7 +532,14 @@ export class WorkbenchStore {
         this.repairResult.set({messageId, status: 'passed'});
       }
     } catch (error) {
-      if (this.siteUUID === project) this.repairResult.set({messageId, status: 'failed'});
+      if (this.siteUUID === project) {
+        const details = error instanceof Error ? error.message : String(error);
+        this.repairResult.set({messageId, status: 'failed', details, changedFiles});
+        // Feed verification failures back into the next repair, including failures
+        // without a recognizable compiler keyword (disk writes, startup, etc.).
+        this.updateErrorShellArr([{title: 'Repair verification failed', content: `Repair verification failed\n${details}`}]);
+        this.updateBuildError(true);
+      }
       throw error;
     }
   }

@@ -7,7 +7,10 @@ const keywords = [
   'errors',
   'failed',
   'exception',
-  'raise',
+  'unexpected token',
+  'unexpected end',
+  'unterminated',
+  'invalid syntax',
   'errno',
   "can't",
   'cannot',
@@ -18,6 +21,8 @@ const keywords = [
 export const regexCaptureError = new RegExp(`(?:^|[^a-zA-Z0-9_-]|[a-z])(${keywords.join('|')})(?![a-z])`, 'i');
 
 export const isIgnoredError = (line: string) => {
+  // Stack frames describe the parser implementation, not the failing source.
+  if (/^\s*at\s+/.test(line)) return true;
   // npm prints failed attempts while it is still retrying. These are progress,
   // not a failed command; final `npm error` / `npm ERR!` diagnostics stay visible.
   if (/^\s*npm\s+http\s+fetch\b.*\battempt\s+\d+\s+failed\s+with\s+(?:ECONNRESET|ETIMEDOUT|ERR_SOCKET_TIMEOUT|EAI_AGAIN|ECONNREFUSED|ENETUNREACH)\b/i.test(line)) return true;

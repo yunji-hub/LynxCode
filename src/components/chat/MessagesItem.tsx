@@ -82,7 +82,7 @@ const MessageItem = ({
           seen.set(key, title);
         }
       }
-      const uniqueMessages = [...seen.values()].map((title) => ({ title, content: title }));
+      const uniqueMessages = [...seen.values()].map((title) => ({ title, content: collectRepairDiagnostics([{content: errorMessageStr}], regexCaptureError, isIgnoredError) }));
       if (!buildTermialError) {
         uniqueMessages.push({ title: 'Terminal Error', content: errorMessageStr });
       }
@@ -110,7 +110,7 @@ const MessageItem = ({
           if (!regexCaptureError.test(title) || isIgnoredError(title)) return;
           const key = errorKey(title);
           if (uniqueErrors.has(key)) return;
-          uniqueErrors.set(key, { title, content: title });
+          uniqueErrors.set(key, { title, content: collectRepairDiagnostics([item], regexCaptureError, isIgnoredError) });
           for (let i = Math.max(0, index - 1); i <= Math.min(terminalArr.length - 1, index + 4); i++) {
             const contextLine = normalize(terminalArr[i]).trim();
             if (contextLine && !expandedLines.includes(contextLine)) expandedLines.push(contextLine);
@@ -164,7 +164,7 @@ const MessageItem = ({
         ],
       };
 
-      const fingerprint = `${workbenchStore.siteUUID}:` + message_content.split('\n').filter((line) => regexCaptureError.test(line)).map(errorKey).sort().join('\n');
+      const fingerprint = `${workbenchStore.siteUUID}:` + message_content.split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
       if (bool && previousError.current === fingerprint) {
         updateAutoFixProblemVisible(false);
         toast.info(t('problems.noProgress'), toastConfigNone);
