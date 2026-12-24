@@ -42,6 +42,32 @@ export async function validateRepair(options: {
   const files = options.files();
   const result = await options.execute(repairValidationCommand(files));
   if (!options.isCurrent()) throw new Error('Repair cancelled: project changed.');
-  if (!result || result.exitCode !== 0) throw new Error(result?.output ? `Repair verification failed: ${result.output.length > 24000 ? result.output.slice(0, 20000) + '\n[Middle of build log omitted]\n' + result.output.slice(-4000) : result.output}` : 'Repair verification did not complete successfully.');
+  if (!result || result.exitCode !== 0) throw new Error(result?.output ? `Repair verification failed:\n${repairFailureDetails(result.output, result.exitCode)}` : 'Repair verification did not complete successfully.');
   if (JSON.stringify(options.files()) !== JSON.stringify(files)) throw new Error('Source changed during verification; run verification again.');
+}
+
+
+/** Collapse transport/verification wrappers; retain compiler causes and full context. */
+export function repairFailureDetails(output: string, exitCode?: number): string {
+  const clean = output.replace(/\x1b\[[0-9;]*m/g, '');
+  const lines = clean.split('\n');
+  const cause = lines.findIndex(line => !/Repair verification failed|Verification exited|\[exec\]|^\s*at\s/i.test(line)
+    && /error\s+TS\d+|(?:Syntax|Type|Reference|Range)Error|Unexpected token|Failed to (?:resolve|load)|Cannot find|Module not found|ERR!|npm error|error during build|\berror:/i.test(line));
+  const excerpt = cause >= 0 ? lines.slice(Math.max(0,cause-2)).join('\n') : clean;
+  const bounded = excerpt.length > 24000 ? excerpt.slice(0,20000) + '\n[Build log excerpt truncated]\n' + excerpt.slice(-4000) : excerpt;
+  return cause >= 0 ? bounded : `Command failed (exit ${exitCode ?? 'unknown'}). No specific compiler diagnostic was captured; do not guess a source-code cause. Inspect the build command, configuration and captured output first.\n${bounded}`;
+}
+
+export function repairProblemGroups(entries: any[], pattern: RegExp, ignored: (line: string) => boolean): Array<{title: string; content: string}> {
+  const groups = new Map<string, {title: string; content: string}>();
+  for (const entry of entries) {
+    const content = collectRepairDiagnostics([entry], pattern, ignored);
+    if (!content || groups.has(content)) continue;
+    const title = content.split('\n').find(line => {
+      pattern.lastIndex = 0;
+      return !/Repair verification failed|Verification exited|\[execution error\]|\[exec\]/i.test(line) && pattern.test(line) && !ignored(line);
+    }) || 'Repair verification failed';
+    groups.set(content, {title:title.trim(), content});
+  }
+  return [...groups.values()];
 }

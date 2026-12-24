@@ -486,7 +486,7 @@ export class WorkbenchStore {
 
   beginDiagnosticRound() { return this.#terminalStore.beginDiagnosticRound(); }
 
-  async verifyRepair(messageId: string, project: string, artifactMessageId: string, expectedFiles: Record<string, string>) {
+  async verifyRepair(messageId: string, project: string, artifactMessageId: string, expectedFiles: Record<string, string>, baseline?: Record<string, string>) {
     const changedFiles = Object.keys(expectedFiles);
     this.repairResult.set({messageId, status: 'verifying', changedFiles});
     const currentFiles = () => Object.fromEntries(Object.entries(this.files.get())
@@ -520,6 +520,8 @@ export class WorkbenchStore {
           return this.kiwiTerminal.executeCommand(command, this.#previewsStore, 'repair-validation', 'repair-validation');
         },
       });
+      this.updateErrorShellArr([]);
+      this.updateBuildError(false);
       const pkg = JSON.parse(currentFiles()['package.json'] || '{}');
       const startScript = ['dev', 'start'].find((name) => typeof pkg.scripts?.[name] === 'string');
       if (startScript && this.siteUUID === project && this.fixProblems.get()) {
@@ -527,13 +529,14 @@ export class WorkbenchStore {
         if (!result || result.exitCode !== 0) throw new Error(result?.output || 'Preview restart failed.');
       }
       if (this.siteUUID === project && this.fixProblems.get()) {
-        this.updateErrorShellArr([]);
-        this.updateBuildError(false);
+        if (this.buildError?.get()) throw new Error('Preview reported a new error after the build passed. Check the current preview diagnostics.');
         this.repairResult.set({messageId, status: 'passed'});
       }
     } catch (error) {
       if (this.siteUUID === project) {
-        const details = error instanceof Error ? error.message : String(error);
+        const originalDetails = error instanceof Error ? error.message : String(error);
+        const unchanged = baseline && !Object.entries(expectedFiles).some(([path,content]) => baseline[path] !== content);
+        const details = unchanged ? `No source changes were produced and verification still failed. Do not repeat unchanged files or install commands; investigate the specific failing check.\n${originalDetails}` : originalDetails;
         this.repairResult.set({messageId, status: 'failed', details, changedFiles});
         // Feed verification failures back into the next repair, including failures
         // without a recognizable compiler keyword (disk writes, startup, etc.).

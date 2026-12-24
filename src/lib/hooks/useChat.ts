@@ -188,6 +188,7 @@ const useChat = ({
       setStreamingMsg(initialAssistantMsg);
 
       const userText = extractUserText(newUserMsg.content);
+      const repairBaseline = repairing ? Object.fromEntries(Object.entries(workbenchStore.files.get()).filter(([,f]) => f?.type === 'file' && !f.isBinary).map(([p,f]) => [p.replace(/^\/home\/project\//,''), (f as any).content])) : undefined;
       const previousRepair = repairing ? workbenchStore.repairResult.get() : null;
       const previousRepairContext = previousRepair?.status === 'failed'
         ? `Previous repair FAILED verification. Files changed in that attempt: ${JSON.stringify(previousRepair.changedFiles || [])}. Verification result:\n${previousRepair.details || 'See current diagnostics.'}\nDo not repeat an ineffective change. Compare the latest source and current diagnostic, identify why the prior attempt failed, and change the causal implementation rather than unrelated files.\n` : '';
@@ -273,16 +274,18 @@ const useChat = ({
               updateStreamingMessage(normalizeArtifactEnvelope(contentAccumulator));
               const unfinished = (contentAccumulator.match(/<kiwiAction\b/g) || []).length !== (contentAccumulator.match(/<\/kiwiAction>/g) || []).length
                 || (contentAccumulator.match(/<kiwiArtifact\b/g) || []).length !== (contentAccumulator.match(/<\/kiwiArtifact>/g) || []).length;
-              if (['length', 'max_tokens', 'MAX_TOKENS'].includes(finishReason) || unfinished) {
+              const envelopeOnly = contentAccumulator.replace(/<kiwiAction\b[^>]*>[\s\S]*?(?:<\/kiwiAction>|$)/g, '');
+              const malformedEnvelope = /\[\/?kiwi(?:Artifact|Action)\b/.test(envelopeOnly);
+              if (!malformedEnvelope && (['length', 'max_tokens', 'MAX_TOKENS'].includes(finishReason) || unfinished)) {
                 throw Object.assign(new Error('Model response needs continuation'), { code: 'MODEL_OUTPUT_LIMIT' });
               }
               contentAccumulator = normalizeArtifactEnvelope(contentAccumulator);
-              if (!/<kiwiArtifact\b[^>]*>/.test(contentAccumulator) || !contentAccumulator.includes('</kiwiArtifact>') || !Object.keys(completedMessageFiles(contentAccumulator)).length) {
+              if (malformedEnvelope || !/<kiwiArtifact\b[^>]*>/.test(contentAccumulator) || !contentAccumulator.includes('</kiwiArtifact>') || !Object.keys(completedMessageFiles(contentAccumulator)).length) {
                 if (formatRetried) throw new Error('模型没有返回可执行的项目文件，请重新生成。');
                 formatRetried = true;
                 requestMessages.push(
                   { role: 'assistant', content: contentAccumulator },
-                  { role: 'user', content: 'Your response did not create any project files. Rewrite the implementation using the required kiwiArtifact and kiwiAction type="file" tags with complete filePath and file contents. Do not use markdown code fences. Create a runnable project and include dependency installation and preview start shell actions. Preserve the user requirements and language. This is a complete replacement response, not a continuation.' },
+                  { role: 'user', content: 'Your response did not create any project files. Rewrite the implementation using the required kiwiArtifact and kiwiAction type="file" tags with complete filePath and file contents. Do not use markdown code fences. For repairs, output only the changed files needed for the reported error; do not regenerate the project or repeat install/start commands. For new projects, include required setup commands. Preserve the user requirements and language. This is a complete replacement response, not a continuation.' },
                 );
                 contentAccumulator = '';
                 // A replacement response needs its own parser cursor, not the old prose cursor.
@@ -376,7 +379,7 @@ const useChat = ({
           }
 
           if (repairing) {
-            await workbenchStore.verifyRepair(newUserMsg.chat_id, repairProject, finalAssistantMsg.id, completedMessageFiles(contentAccumulator));
+            await workbenchStore.verifyRepair(newUserMsg.chat_id, repairProject, finalAssistantMsg.id, completedMessageFiles(contentAccumulator), repairBaseline);
           }
           onFinish?.([...messages, newUserMsg, finalAssistantMsg]);
         } catch (error: any) {
@@ -390,11 +393,12 @@ const useChat = ({
           workbenchStore.setEndingStreaming(false);
 
           if (error.name !== 'AbortError') {
-            toast.error(error?.message || t('chatTask.subTitleError'), toastConfigNone);
+            toast.error(repairing ? t('problems.verificationFailed') : error?.message || t('chatTask.subTitleError'), toastConfigNone);
           }
 
           if (repairing && workbenchStore.siteUUID === repairProject) {
-            workbenchStore.repairResult.set({...workbenchStore.repairResult.get(), messageId: newUserMsg.chat_id, status: 'failed', details: error?.message || String(error)});
+            const verification = workbenchStore.repairResult.get();
+            workbenchStore.repairResult.set({...verification, messageId: newUserMsg.chat_id, status: 'failed', details: verification?.messageId === newUserMsg.chat_id && verification.status === 'failed' && verification.details ? verification.details : error?.message || String(error)});
           }
           onError && onError(error);
         } finally {

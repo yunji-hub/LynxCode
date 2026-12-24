@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { toastConfigNone } from '~/utils/toast.config';
 import { Switch } from 'antd';
 import type { ITerminal } from '~/types/terminal';
-import { collectRepairDiagnostics } from '~/utils/repairValidation';
+import { collectRepairDiagnostics, repairProblemGroups } from '~/utils/repairValidation';
 import { isIgnoredError, regexCaptureError, normalize } from '~/utils/captureError';
 
 const errorKey = (line: string) => {
@@ -86,7 +86,7 @@ const MessageItem = ({
       if (!buildTermialError) {
         uniqueMessages.push({ title: 'Terminal Error', content: errorMessageStr });
       }
-      setFixMessages(uniqueMessages);
+      setFixMessages(repairProblemGroups([{content:errorMessageStr}], regexCaptureError, isIgnoredError));
     }
   }, [message_type, errorMessageStr]);
 
@@ -117,7 +117,7 @@ const MessageItem = ({
           }
         });
       });
-      setFixMessages([...uniqueErrors.values()]);
+      setFixMessages(repairProblemGroups(errorShellArr, regexCaptureError, isIgnoredError));
       setFixErrorLines(expandedLines.map((line) => ({ line })));
     }
   }, [message_type, errorShellArr]);

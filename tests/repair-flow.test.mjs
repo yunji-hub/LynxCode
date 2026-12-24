@@ -169,7 +169,7 @@ test('workbench validation waits for file actions and disk writes before buildin
   assert.equal(states[0].status,'verifying');
   release(); await promise;
   assert.equal(writes.length,2);
-  assert.deepEqual(calls.slice(0,2),[['npm run build','repair-validation'],['npm run dev','start']]);
+  assert.deepEqual(calls.filter(call => !['errors','buildError'].includes(call[0])),[['npm run build','repair-validation'],['npm run dev','start']]);
   assert.equal(states.at(-1).status,'passed');
 });
 
@@ -226,4 +226,58 @@ test('preview restart failure cannot pass repair or discard its cause', async ()
   assert.equal(states.at(-1).status, 'failed');
   assert.match(states.at(-1).details, /EADDRINUSE/);
   assert.ok(!states.some(state => state.status === 'passed'));
+});
+
+
+test('compiler diagnostics take priority over repeated verification wrapper lines', () => {
+  const {repairFailureDetails,repairProblemGroups} = helpers();
+  const output = 'Repair verification failed\n[exec] Running: npm run build\n> tsc && vite build\n' + '\n'.repeat(40) + 'src/App.tsx(12,4): error TS2322: Type string is not assignable to number.\n[execution error] Verification exited with code 1';
+  assert.match(repairFailureDetails(output,1), /App.tsx.*TS2322/);
+  assert.ok(!repairFailureDetails(output,1).includes('No specific compiler'));
+  const groups = repairProblemGroups([{content:output},{content:output}],/error|failed/i,()=>false);
+  assert.equal(groups.length,1);
+  assert.match(groups[0].title,/TS2322/);
+  assert.match(repairFailureDetails('> tsc && vite build\n',1),/No specific compiler diagnostic/);
+});
+
+test('unchanged failed repairs retain failure and explain lack of progress, while dependency-only success is allowed', async () => {
+  const failed = workbenchHarness({exitCode:1});
+  await assert.rejects(failed.harness.verifyRepair('request','project','response',{},{}),/TS2305/);
+  assert.match(failed.states.at(-1).details,/No source changes/);
+  const passed = workbenchHarness();
+  await passed.harness.verifyRepair('request','project','response',{},{});
+  assert.equal(passed.states.at(-1).status,'passed');
+});
+
+
+test('malformed repair envelope goes to format retry rather than unbounded output continuation', () => {
+  const source = fs.readFileSync('src/lib/hooks/useChat.ts','utf8');
+  const start = source.indexOf('              const envelopeOnly =');
+  const end = source.indexOf('              contentAccumulator = normalizeArtifactEnvelope',start);
+  const context = vm.createContext({contentAccumulator:'[kiwiArtifact id="fix" title="Fix types"> raw code',finishReason:'length',unfinished:false});
+  vm.runInContext(source.slice(start,end),context);
+  context.contentAccumulator = '<kiwiArtifact id="ok"><kiwiAction type="shell">npm run build</kiwiAction></kiwiArtifact>\n[kiwiArtifact id="broken">';
+  vm.runInContext('{'+source.slice(start,end)+'}',context);
+  assert.ok(source.includes('For repairs, output only the changed files'));
+});
+
+
+test('independent diagnostic blocks are retained while duplicate wrappers are grouped', () => {
+  const {repairProblemGroups,repairFailureDetails} = helpers();
+  const groups = repairProblemGroups([{content:'error TS2322: wrong prop'},{content:'error TS2305: missing export'}], /error/i,()=>false);
+  assert.equal(groups.length,2);
+  const output = 'error TS2322: first\n'+'context\n'.repeat(100)+'error TS2305: second';
+  assert.match(repairFailureDetails(output,1),/TS2305/);
+});
+
+test('new preview errors during restart cannot be erased or marked repaired', async () => {
+  const {harness,states} = workbenchHarness();
+  let previewError = false;
+  harness.buildError = {get:()=>previewError};
+  harness.kiwiTerminal.executeCommand = async (_command,_previews,_id,type) => {
+    if (type === 'start') previewError = true;
+    return {exitCode:0,output:'ready'};
+  };
+  await assert.rejects(harness.verifyRepair('request','project','response',{}),/new error/);
+  assert.equal(states.at(-1).status,'failed');
 });
