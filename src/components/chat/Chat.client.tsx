@@ -523,7 +523,7 @@ export const ChatImpl = memo(
         },
         /** iframe 错误 */
         iframe_runtime_error: ({ error }) => {
-          if (error?.stack && !workbenchStore.fixProblems.get()) {
+          if (error?.stack) {
             const tempBuildError = [...workbenchStore.errorShellArr.get()];
             tempBuildError[1] = {
               title: error.message,
@@ -536,7 +536,7 @@ export const ChatImpl = memo(
         },
         /** iframe console 错误 */
         iframe_runtime_console_error: ({ error }) => {
-          if (error?.stack && !workbenchStore.fixProblems.get()) {
+          if (error?.stack) {
             const tempBuildError = [...workbenchStore.errorShellArr.get()];
             tempBuildError[1] = {
               title: error.message,

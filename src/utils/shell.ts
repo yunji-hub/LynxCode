@@ -307,12 +307,14 @@ export class KiwiShell {
                 if (parsed?.status === 'data') {
                   const chunk = parsed.data ?? '';
                   this.terminal?.write(chunk.endsWith('\n') ? chunk : chunk + '\n');
-                  terminalBuffer += chunk;
+                  terminalBuffer = (terminalBuffer + chunk).slice(-200000);
+                  // Dev servers never END: publish every chunk, including errors after readiness.
+                  workbenchStore.updateTerminalContent(terminalBuffer.replace(/\x1b\[[0-9;]*m/g, ''), diagnosticRound);
 
                   // 从启动日志中识别本地 http 地址，作为预览地址展示
-                  const localPreview = extractLocalPreviewUrl(chunk);
+                  const localPreview = extractLocalPreviewUrl(terminalBuffer);
 
-                  if (localPreview) {
+                  if (localPreview && !settled) {
                     priviews.updatePreviews(localPreview.url);
 
                     if (/run\s+dev|npm\s+start|vite/.test(commandStr)) {
@@ -336,11 +338,17 @@ export class KiwiShell {
                     }
                   }
                 } else if (parsed?.status === 'error') {
+                  terminalBuffer += `\nExecution error: ${parsed.data ?? 'Command failed'}\n`;
+                  workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
                   toast.error(`${il8n.t('chatTask.titleError')} - ${parsed.data ?? ''}`, toastConfigNone);
                   finish({ output: '', exitCode: 1, streamEnded: false });
                 } else if (parsed?.status === 'END') {
                   // 已在 dev 启动时提前结束本次等待，这里只做监听清理
                   if (settled) {
+                    if (typeof parsed.code === 'number' && parsed.code !== 0) {
+                      terminalBuffer += `\nExecution error: preview process exited with code ${parsed.code}\n`;
+                      workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
+                    }
                     off();
                     return;
                   }

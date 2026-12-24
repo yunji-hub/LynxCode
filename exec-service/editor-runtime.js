@@ -9,8 +9,12 @@ function reportPreviewError(message, stack = '') {
   parent.postMessage({ type: 'iframe_runtime_error', error: { message: text, stack: details } }, '*');
 }
 window.addEventListener('error', event => {
+  if (event.target instanceof HTMLScriptElement) {
+    reportPreviewError('Script load error', `Script load error: ${event.target.src}`);
+    return;
+  }
   if (event.message) reportPreviewError(event.message, event.error?.stack || `${event.message}\n${event.filename || ''}:${event.lineno || 0}:${event.colno || 0}`);
-});
+}, true);
 window.addEventListener('unhandledrejection', event => {
   reportPreviewError(event.reason?.message || String(event.reason), event.reason?.stack);
 });

@@ -12,6 +12,16 @@ export function missingProjectImports(files: Record<string, string>): string[] {
   const missing = new Set<string>();
   for (const [rawPath, content] of Object.entries(files)) {
     const path = normalize(rawPath);
+    if (/\.html?$/.test(path)) {
+      const html = content.replace(/<!--[\s\S]*?-->/g, '');
+      for (const tag of html.matchAll(/<script\b[^>]*>/gi)) {
+        const src = tag[0].match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
+        if (!src || /^(?:[a-z]+:|\/\/|#)/i.test(src)) continue;
+        const target = normalize(src.startsWith('/') ? src.slice(1) : path.slice(0, path.lastIndexOf('/') + 1) + src.split(/[?#]/)[0]);
+        if (!paths.has(target.split(/[?#]/)[0])) missing.add(`${path} -> ${src}`);
+      }
+      continue;
+    }
     if (!/\.[cm]?[jt]sx?$/.test(path)) continue;
     // Only literal import/export declarations; ignore comments and dynamic expressions.
     const code = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

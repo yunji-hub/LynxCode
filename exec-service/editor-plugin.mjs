@@ -24,7 +24,7 @@ export default function localEditor(root, { leases = true } = {}) {
       });
     },
     transformIndexHtml() {
-      return [{ tag: 'script', attrs: { type: 'module' }, children: readFileSync(new URL('./editor-runtime.js', import.meta.url), 'utf8').replace('__LYNX_LEASES__', String(leases)), injectTo: 'body' }];
+      return [{ tag: 'script', attrs: {}, children: '(() => {\n' + readFileSync(new URL('./editor-runtime.js', import.meta.url), 'utf8').replace('__LYNX_LEASES__', String(leases)) + '\n})();', injectTo: 'head-prepend' }];
     },
     transform(code, id) {
       const file = id.split('?')[0];

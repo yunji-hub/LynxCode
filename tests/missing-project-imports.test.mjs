@@ -29,3 +29,11 @@ test('directory imports, runtime js paths, absolute workspace prefixes and packa
 test('re-exports report missing modules while comments are ignored', () => {
   assert.deepEqual(check({ 'src/index.ts': '// import Fake from "./fake";\nexport { Header } from "./Header";' }), ['src/index.ts -> ./Header']);
 });
+
+
+test('HTML entry scripts are checked before preview startup, including nested pages and query strings', () => {
+  assert.deepEqual(check({'index.html':'<script type="module" src="/src/main.tsx"></script>'}), ['index.html -> /src/main.tsx']);
+  assert.deepEqual(check({'index.html':'<script src="/src/main.tsx?v=1"></script>', 'src/main.tsx':''}), []);
+  assert.deepEqual(check({'pages/index.html':'<script src="./boot.js"></script>'}), ['pages/index.html -> ./boot.js']);
+  assert.deepEqual(check({'index.html':'<!-- <script src="missing.js"></script> --><script src="https://cdn.example/a.js"></script>'}), []);
+});

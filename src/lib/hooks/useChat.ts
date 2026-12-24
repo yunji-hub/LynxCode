@@ -313,10 +313,15 @@ const useChat = ({
               Object.assign(projectFiles, completedMessageFiles(contentAccumulator));
               const missingImports = missingProjectImports(projectFiles);
               if (missingImports.length) {
-                if (missingFilesRetries++ >= 2) throw new Error(`Project files are still missing: ${missingImports.join(', ')}`);
+                if (missingFilesRetries++ >= 2) {
+                  const content = `Project files are still missing:\n${missingImports.join('\n')}`;
+                  workbenchStore.updateErrorShellArr([{title:'Project files are still missing', content}]);
+                  workbenchStore.updateBuildError(true);
+                  throw new Error(content);
+                }
                 requestMessages.push(
                   { role: 'assistant', content: contentAccumulator },
-                  { role: 'user', content: `The project is incomplete. These relative imports have no matching file:\n${missingImports.join('\n')}\nReturn complete implementations of the missing files using kiwiArtifact and kiwiAction type="file" filePath="relative/path". Preserve existing functionality and project language. Do not repeat installation/start commands or remove imports simply to hide missing features. Current available paths: ${Object.keys(projectFiles).join(', ')}` },
+                  { role: 'user', content: `The project is incomplete. These source imports or HTML entry scripts have no matching file:\n${missingImports.join('\n')}\nReturn complete implementations of the missing files using kiwiArtifact and kiwiAction type="file" filePath="relative/path". Preserve existing functionality and project language. Do not repeat installation/start commands or remove imports simply to hide missing features. Current available paths: ${Object.keys(projectFiles).join(', ')}` },
                 );
                 continuation = -1;
                 continue;
