@@ -250,7 +250,7 @@ const useChat = ({
             resumeNext = false;
             let roundText = '';
             let finishReason = '';
-            rememberGenerationModel(assistantId,cfg.model);
+            rememberGenerationModel(assistantId,cfg.model,cfg.modelLabel);
             const response = await streamChat({
               provider: cfg.provider,
               model: cfg.model,

@@ -1,3 +1,4 @@
+import { rememberModelLabels } from '~/lib/modelDisplay';
 import { BoundedModelSelect } from './BoundedModelSelect';
 import { useEffect, useMemo, useState } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
@@ -134,6 +135,8 @@ export function ModelSettingsButton() {
     () => modelList.filter((m) => m.provider === currentProvider?.name && m.name),
     [modelList, currentProvider],
   );
+
+  useEffect(()=>{if(!open)return;const selected=modelsOfProvider.find(m=>m.name===config.model);rememberModelLabels([{provider:currentProvider?.name,name:config.model,label:selected?.label||config.model}]);},[open,modelsOfProvider,config.model,currentProvider?.name]);
 
   /* -------------------- 交互 -------------------- */
   const changeBaseUrl = (name: string, baseUrl: string) => {

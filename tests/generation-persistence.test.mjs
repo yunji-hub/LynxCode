@@ -14,7 +14,7 @@ const atom = initial => {
   return { get: () => value, set: next => { value = next; }, setKey: (key, next) => { value = { ...value, [key]: next }; } };
 };
 function context(extra = {}) {
-  return vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, modelsForGeneration:()=>[], reportGeneratedTitle() {}, observeClientOperation: async (_type, operation) => operation(), console, setTimeout, clearTimeout, AbortController, createScopedLogger: () => logger, unreachable: message => { throw Error(message); }, ...extra });
+  return vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, modelsForGeneration:()=>[], labelsForGeneration:()=>({}), reportGeneratedTitle() {}, observeClientOperation: async (_type, operation) => operation(), console, setTimeout, clearTimeout, AbortController, createScopedLogger: () => logger, unreachable: message => { throw Error(message); }, ...extra });
 }
 function load(ctx, file, expose) {
   vm.runInContext(compile(source(file)) + `\nglobalThis.api = {...globalThis.api, ${expose}};`, ctx);

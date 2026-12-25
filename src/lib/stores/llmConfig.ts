@@ -1,3 +1,4 @@
+import { modelDisplayName } from '~/lib/modelDisplay';
 /**
  * 本地模型配置：当前选中的 provider / model，以及各 provider 的 API Key、自定义 baseUrl。
  *
@@ -11,7 +12,7 @@
  * 应用入口（App.tsx）会 await 该函数，确保首屏渲染前配置已就绪。
  */
 import { map } from 'nanostores';
-import { DEFAULT_MODEL, DEFAULT_PROVIDER } from '~/utils/constants';
+import { DEFAULT_MODEL, DEFAULT_PROVIDER, PROVIDER_LIST } from '~/utils/constants';
 import { createScopedLogger } from '~/utils/logger';
 import { getAllSettings, openDatabase, setSetting, SETTINGS_STORE } from '~/lib/persistence/db';
 
@@ -219,6 +220,7 @@ export function getLlmConfig() {
   return {
     provider: cfg.provider,
     model: cfg.model,
+    modelLabel: modelDisplayName(cfg.provider,cfg.model,PROVIDER_LIST.find(p=>p.name===cfg.provider)?.staticModels.find(m=>m.name===cfg.model)?.label),
     apiKey: apiKeys[cfg.provider] || '',
     baseUrl: providerSettings[cfg.provider]?.baseUrl || '',
   };

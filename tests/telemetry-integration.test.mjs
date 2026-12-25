@@ -10,7 +10,7 @@ const compile=file=>stripTypeScriptTypes(fs.readFileSync(file,'utf8').replace(/^
 const wait=()=>new Promise(resolve=>setTimeout(resolve,15));
 function client(fetch) {
  const reports=[];
- const window={openCore:{report:(type,kind,detail,models)=>reports.push({type,kind,detail,models})},addEventListener(){}};
+ const window={openCore:{report:(type,kind,detail,models,modelLabels)=>reports.push({type,kind,detail,models,modelLabels})},addEventListener(){}};
  const context=vm.createContext({window,fetch,setTimeout,clearTimeout,ReadableStream,TextEncoder,TextDecoder,Response,AbortController,console});
  vm.runInContext(compile('src/lib/telemetry.ts'),context);
  vm.runInContext(compile('src/lib/llm.ts'),context);
@@ -56,7 +56,7 @@ test('actual generated file actions count four projects despite later failures a
  const workbench={siteUUID:'',chatAppended:atom(true),readonlyAction:atom(false),errorShellArr:atom([]),updateErrorShellArr(){},updateBuildError(){}};
  Object.assign(c.context,{description:atom('Generated project name'),atom,map:atom,nodePath:path.posix,isElectron:false,workbenchStore:workbench,saveProjectEdits:async()=>{throw Error('later persistence failure');},frontendFileIssue:()=>undefined,createScopedLogger:()=>({debug(){},error(){},warn(){}})});
  vm.runInContext(compile('src/lib/runtime/action-runner.ts'),c.context);
- c.context.rememberGenerationModel('message','kimi-k2.6');
+ c.context.rememberGenerationModel('message','kimi-k2.6','Kimi K2.6');
  const create=()=>vm.runInContext('new ActionRunner(()=>({}),{createFilesFolder:async()=>{},createOrUpdateFile:async()=>{}},{},"message")',c.context);
  for(let i=0;i<4;i++){
   workbench.siteUUID='project-'+i;const runner=create();
@@ -65,7 +65,7 @@ test('actual generated file actions count four projects despite later failures a
   await runner.runAction(data);assert.equal(runner.actions.get()['0'].status,'failed');
  }
  await wait();assert.equal(c.reports.filter(e=>e.type==='generated').length,4);assert(c.reports.filter(e=>e.type==='generated').every(e=>e.detail==='Generated project name'));
- assert(c.reports.filter(e=>e.type==='generated').every(e=>e.models.join(',')==='kimi-k2.6'));
+ assert(c.reports.filter(e=>e.type==='generated').every(e=>e.models.join(',')==='kimi-k2.6'&&e.modelLabels['kimi-k2.6']==='Kimi K2.6'));
  workbench.chatAppended.set(false);workbench.siteUUID='history';const runner=create();const data={actionId:'0',action:{type:'file',filePath:'src/App.tsx',content:'old'}};runner.addAction(data);await runner.runAction(data);await wait();assert(!c.reports.some(e=>e.kind==='history'));
 });
 test('main-process counters persist per project/day, deduplicate after restart and exclude local hashes from uploads',async()=>{
@@ -128,4 +128,17 @@ test('saved manual titles synchronize the canonical project UUID without generat
  assert(!c.reports.some(e=>e.type==='generated'));
  c.reports.length=0;await c.context.getAll(database);await wait();
  assert.equal(c.reports[0].kind,'real-project-uuid');assert.equal(c.reports[0].detail,'Renamed final project');
+});
+
+test('model display labels match selected settings names and are scoped by provider',()=>{
+ const c=client();const memory=new Map();c.context.localStorage={getItem:key=>memory.get(key)||null,setItem:(key,value)=>memory.set(key,value)};
+ vm.runInContext(compile('src/lib/modelDisplay.ts'),c.context);
+ c.context.rememberModelLabels([{provider:'Deepseek',name:'deepseek-flash',label:'DeepSeek-V4.1-Flash'},{provider:'Other',name:'deepseek-flash',label:'Other display'}]);
+ assert.equal(c.context.modelDisplayName('Deepseek','deepseek-flash'),'DeepSeek-V4.1-Flash');
+ assert.equal(c.context.modelDisplayName('Other','deepseek-flash'),'Other display');
+ assert.equal(c.context.modelDisplayName('Deepseek','custom-model'),'custom-model');
+ c.context.rememberGenerationModel('label-message','deepseek-flash',c.context.modelDisplayName('Deepseek','deepseek-flash'));
+ c.context.rememberModelLabels([{provider:'Deepseek',name:'deepseek-flash',label:'Changed catalog label'}]);
+ assert.equal(c.context.labelsForGeneration('label-message')['deepseek-flash'],'DeepSeek-V4.1-Flash');
+ assert(!memory.get('open-core-model-display-labels').includes('apiKey'));
 });
