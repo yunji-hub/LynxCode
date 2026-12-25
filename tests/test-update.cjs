@@ -27,6 +27,8 @@ async function scenario(options={}){
  const telemetry=c.module.exports.createTelemetry({app,ipcMain,powerMonitor,net:{fetch:async endpoint=>{
   calls.push(endpoint);
   if(options.offline)throw new Error('offline');
+  if(options.noConfiguredRelease && endpoint.includes('/api/v1/versions/check'))return {ok:true,json:async()=>({update_available:false,latest:null})};
+  if(endpoint.endsWith('/releases/latest'))return {ok:true,json:async()=>({tag_name:'v0.2.0',html_url:'https://github.com/yunji-hub/LynxCode/releases/tag/v0.2.0',body:'Official new release',draft:!!options.draft,prerelease:!!options.prerelease})};
   if(endpoint.includes('/api/v1/versions/check'))return {ok:true,json:async()=>({update_available:true,latest:{version:'0.2.0',notes:'New version\n<script>untrusted notes</script>',releases_url:options.url||'https://github.com/yunji-hub/LynxCode/releases'}})};
   if(endpoint.startsWith('https://api.github.com/')){
    if(options.missingRelease || (options.bareTag && endpoint.endsWith('/v0.2.0')))return {ok:false,status:404};
@@ -43,8 +45,8 @@ async function scenario(options={}){
  assert.equal(get(),null,'subscribing before the startup check is safe');
  telemetry.start(parent);parent.webContents.emit('did-finish-load');
  for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
- if(options.offline||options.url){assert.equal(get(),null);assert.equal(notifications.length,0);assert.equal(await act('download'),false);return;}
- assert.equal(calls.length,1);assert.equal(notifications.length,1);assert.equal(notifications[0].channel,'open-core:update');
+ if(options.offline||options.url||options.draft||options.prerelease){assert.equal(get(),null);assert.equal(notifications.length,0);assert.equal(await act('download'),false);return;}
+ assert.equal(calls.length,options.noConfiguredRelease?2:1);assert.equal(notifications.length,1);assert.equal(notifications[0].channel,'open-core:update');
  assert.equal(get().version,'0.2.0');assert.equal(get().currentVersion,'0.1.0');
  assert(!JSON.stringify(get()).includes('releases_url'));
  assert.equal(await act('download',{sender,senderFrame:{}}),false);
@@ -58,7 +60,7 @@ async function scenario(options={}){
  const result=await pending;
  if(options.expectedError || options.interrupt){
   assert.equal(result,false);assert.equal(get().phase,'failed');assert.equal(get().error,options.expectedError||'download_stopped');assert(!fs.existsSync(file));
-  assert.equal(await act('releases'),true);assert.deepEqual(links,['https://github.com/yunji-hub/LynxCode/releases']);
+  assert.equal(await act('releases'),true);assert.deepEqual(links,[options.noConfiguredRelease?'https://github.com/yunji-hub/LynxCode/releases/tag/v0.2.0':'https://github.com/yunji-hub/LynxCode/releases']);
  } else if(options.cancelSave){assert.equal(result,false);assert.equal(get().phase,'idle');assert(!fs.existsSync(file));}
  else {
   assert.equal(result,true);assert.deepEqual(fs.readFileSync(file),payload);assert.equal(get().phase,'completed');
@@ -70,7 +72,7 @@ async function scenario(options={}){
  } finally {cleanup();fs.rmSync(dir,{recursive:true,force:true});}
 }
 (async()=>{
- await scenario();await scenario({bareTag:true});
+ await scenario();await scenario({bareTag:true});await scenario({noConfiguredRelease:true});await scenario({noConfiguredRelease:true,draft:true});await scenario({noConfiguredRelease:true,prerelease:true});
  await scenario({offline:true});await scenario({url:'https://example.com/download'});
  await scenario({cancelSave:true});await scenario({interrupt:true});
  await scenario({missingRelease:true,expectedError:'release_unavailable'});

@@ -9,3 +9,10 @@
 运行配置使用 OPEN_CORE_API_URL / OPEN_CORE_REPORT_TOKEN，或本地忽略文件 electron/report-config.local.json 的 reportToken。生产发布前应配置可访问的服务地址。
 
 验证：node tests/test-telemetry.cjs；node tests/test-update.cjs；node --test tests/*.test.mjs；npm run build。
+
+
+## Compiler diagnostics and release discovery
+
+Generation failures distinguish `compile_failed`, `dependency_missing`, `build_failed`, `preview_failed` and `command_failed`. Compiler diagnostic lines from terminal output and repair validation are forwarded as bounded, redacted `stack` details. Arbitrary terminal output, project source and model responses are excluded. The main process validates and redacts diagnostics again. Historical code-only events cannot reconstruct lost diagnostics.
+
+Startup first checks the configured admin API. If that service fails or has no configured release for LynxCode, the client checks the official `yunji-hub/LynxCode` GitHub latest-release API with an eight-second timeout. Only a newer stable semantic version and a matching HTTPS repository release URL may produce the existing in-app notice. An explicitly configured current admin release is authoritative. GitHub network errors, rate limiting and missing releases remain silent and never block the desktop. Publishing a real newer release is required; no placeholder release is created by this integration.

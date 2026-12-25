@@ -58,15 +58,23 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
   } catch { nextAttempt = Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(failures++, 6)) + Math.random()*10000; }
   finally { busy = false; }
  }
- const errorKinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','unknown']);
- function error(category, kind = 'unknown') {
+ const errorKinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','compile_failed','dependency_missing','build_failed','preview_failed','command_failed','unknown']);
+ function error(category, kind = 'unknown', detail = '') {
   try {
   if (!platform) return;
   const message = `${category}: ${kind}`;
-  if (state.errors.some(e => e.message === message && Date.now() - Date.parse(e.occurred_at) < 60000)) return;
-  state.errors.push({event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), message}); prune();
+  const stack = category==='generation' && typeof detail==='string' ? safeDiagnostic(detail) : '';
+  if (state.errors.some(e => e.message === message && (e.stack||'') === stack && Date.now() - Date.parse(e.occurred_at) < 60000)) return;
+  state.errors.push({event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), message, ...(stack?{stack}:{})}); prune();
   if(!errorSaveTimer){errorSaveTimer=setTimeout(()=>{errorSaveTimer=undefined;save();},1000);errorSaveTimer?.unref?.();}
   } catch {}
+ }
+ function safeDiagnostic(text) {
+  return text.slice(0,8000).replace(/\x1b\[[0-9;]*m/g,'').split(/\r?\n/)
+   .filter(line=>/error TS\d+|Cannot find module|Module not found|Could not resolve|Failed to resolve import/i.test(line)).slice(0,12)
+   .map(line=>line.replace(/(?:[A-Za-z]:[\\/]|\/(?:Users|home|tmp)\/)[^\s:'"]+/g,'[local-path]')
+    .replace(/https?:\/\/[^\s'"<>]+/gi,'[url]').replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]+/g,'[redacted]')
+    .replace(/((?:api[_-]?key|token|password|authorization|secret)\s*[:=]\s*)[^\s,;]+/gi,'$1[redacted]').slice(0,400)).join('\n').slice(0,4000);
  }
  function trusted(event) { const url = event.senderFrame?.url || ''; return event.senderFrame === event.sender.mainFrame && (url.startsWith('app://localhost/') || url.startsWith('http://localhost:5198/')); }
  ipcMain.handle('open-core:update:get', event => trusted(event) ? updateInfo : null);
@@ -98,21 +106,38 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    if(d.document_keys.includes(key)||d.document_keys.length>=100000)return;
    d.document_keys.push(key);d.generated_count=Math.min(1000000,Math.max(d.generated_count,d.document_keys.length));d.dirty=true;prune();save();
   }
-  else if (['generation','runtime','unhandled','render','model_request','model_response','storage','import','export','update'].includes(value.type)) error(value.type, errorKinds.has(value.kind) ? value.kind : 'unknown');
+  else if (['generation','runtime','unhandled','render','model_request','model_response','storage','import','export','update'].includes(value.type)) error(value.type, errorKinds.has(value.kind) ? value.kind : 'unknown', value.detail);
   } catch {}
  });
+ async function githubVersion() {
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try {
+   const response=await net.fetch('https://api.github.com/repos/yunji-hub/LynxCode/releases/latest',{signal:controller.signal,credentials:'omit',headers:{Accept:'application/vnd.github+json','User-Agent':'LynxCode'}});
+   if(!response.ok)return null;
+   const data=await response.json(),version=String(data.tag_name||'').replace(/^v/,'');
+   if(data.draft||data.prerelease||!/^\d+\.\d+\.\d+$/.test(version))return null;
+   const current=app.getVersion().replace(/^v/,'').split('.').map(Number),parts=version.split('.').map(Number);
+   const newer=parts.findIndex((n,i)=>n!==current[i]);
+   if(newer<0||parts[newer]<=current[newer])return null;
+   return {version,notes:typeof data.body==='string'?data.body:'',releases_url:data.html_url};
+  } finally {clearTimeout(timer);}
+ }
  async function checkVersion(parent) {
   if (!platform) return;
   try {
-   const response = await request(`/api/v1/versions/check?project=${PROJECT}&current_version=${encodeURIComponent(app.getVersion())}&os=${platform}`);
-   if (!response.ok) {error('update',response.status===429?'rate_limit':response.status>=500?'unavailable':'http');return;}
-   const data = await response.json();
-   if (data.update_available !== true || !data.latest) return;
-   const url = new URL(data.latest.releases_url);
-   if (url.protocol !== 'https:' || url.host !== 'github.com' || url.username || url.password || url.search || url.hash || !/^\/yunji-hub\/LynxCode\/releases(?:\/tag\/[^/]+)?\/?$/.test(url.pathname)) return;
-   releaseUrl = url.href; updateWindow = parent;
-   updateInfo = {phase:'idle', receivedBytes:0, totalBytes:0, version: String(data.latest.version).slice(0,32), currentVersion: app.getVersion(), notes: String(data.latest.notes || '').slice(0,6000)};
-   parent.webContents.send('open-core:update', updateInfo);
+   let latest;
+   try {
+    const response=await request(`/api/v1/versions/check?project=${PROJECT}&current_version=${encodeURIComponent(app.getVersion())}&os=${platform}`);
+    if(response.ok){const data=await response.json();if(data.update_available===true)latest=data.latest;else if(data.latest)return;}
+    else error('update',response.status===429?'rate_limit':response.status>=500?'unavailable':'http');
+   } catch {error('update','network');}
+   if(!latest)latest=await githubVersion();
+   if(!latest)return;
+   const url=new URL(latest.releases_url);
+   if(url.protocol!=='https:'||url.host!=='github.com'||url.username||url.password||url.search||url.hash||!/^\/yunji-hub\/LynxCode\/releases(?:\/tag\/[^/]+)?\/?$/.test(url.pathname))return;
+   releaseUrl=url.href;updateWindow=parent;
+   updateInfo={phase:'idle',receivedBytes:0,totalBytes:0,version:String(latest.version).slice(0,32),currentVersion:app.getVersion(),notes:String(latest.notes||'').slice(0,6000)};
+   if(!parent.isDestroyed?.())parent.webContents.send('open-core:update',updateInfo);
   } catch {error('update','network');}
  }
  function start(parent) {

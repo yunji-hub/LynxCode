@@ -1,3 +1,4 @@
+import { reportClientError } from '~/lib/telemetry';
 import { atom, type WritableAtom } from 'nanostores';
 import type { ITerminal } from '~/types/terminal';
 import { newKiwiShellProcess, newShellProcess } from '~/utils/shell';
@@ -61,6 +62,7 @@ export class TerminalStore {
   }
 
   updateErrorShellArr(content: any) {
+    try {for(const entry of Array.isArray(content)?content:[])if(entry?.content)reportClientError('generation',String(entry.content));} catch {}
     this.#errorShellArr.set(content);
   }
 
@@ -103,6 +105,7 @@ export class TerminalStore {
     }
 
     if (foundError) {
+      reportClientError('generation',content);
       const errBuild = [...this.#errorShellArr.get()];
       errBuild[0] = {
         title: errorLine.trim(),

@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 
 contextBridge.exposeInMainWorld('openCore', {
- report: (type, kind) => ipcRenderer.send('open-core:event', {type, kind}),
+ report: (type, kind, detail) => ipcRenderer.send('open-core:event', {type, kind, detail}),
  getUpdate: () => ipcRenderer.invoke('open-core:update:get'),
  onUpdate: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on('open-core:update', listener); return () => ipcRenderer.removeListener('open-core:update', listener); },
  updateAction: action => ipcRenderer.invoke('open-core:update:action', action),

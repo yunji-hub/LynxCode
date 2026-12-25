@@ -1,27 +1,27 @@
 export interface ClientUpdate {version: string; currentVersion: string; notes: string; phase?: 'idle' | 'preparing' | 'downloading' | 'completed' | 'failed'; receivedBytes?: number; totalBytes?: number; fileName?: string; error?: string}
 declare global { interface Window { openCore?: {
- report: (type: string, kind?: string) => void;
+ report: (type: string, kind?: string, detail?: string) => void;
  getUpdate: () => Promise<ClientUpdate | null>;
  onUpdate: (callback: (value: ClientUpdate) => void) => () => void;
  updateAction: (action: 'download' | 'later' | 'cancel' | 'show-file' | 'releases') => Promise<boolean>;
 } } }
 // Diagnostics are best effort: only allowlisted codes cross the bridge, never raw errors.
 const categories = new Set(['runtime','unhandled','render','model_request','model_response','generation','storage','import','export','update']);
-const kinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','unknown']);
+const kinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','compile_failed','dependency_missing','build_failed','preview_failed','command_failed','unknown']);
 const seen = new WeakSet<object>();
-const pending: Array<{type:string;kind?:string}> = [];
+const pending: Array<{type:string;kind?:string;detail?:string}> = [];
 let scheduled = false;
-function enqueue(type:string,kind?:string) {
+function enqueue(type:string,kind?:string,detail?:string) {
  try {
   if (typeof window === 'undefined' || !window.openCore || pending.length >= 100) return;
   if (pending.some(event=>event.type===type && event.kind===kind)) return;
-  pending.push({type,kind});
+  pending.push({type,kind,detail});
   if (scheduled) return;
   scheduled = true;
   setTimeout(()=>{
    scheduled = false;
    const batch=pending.splice(0,100);
-   for(const event of batch) {try {window.openCore?.report(event.type,event.kind);} catch {}}
+   for(const event of batch) {try {window.openCore?.report(event.type,event.kind,event.detail);} catch {}}
   },0);
  } catch {scheduled=false;}
 }
@@ -38,7 +38,10 @@ export function reportClientError(type:string,error:unknown,code?:string) {
   if (name==='AbortError' || /Configure your model first|请先配置模型/.test(text)) return;
   let kind=code==='read_failed'||code==='write_failed'?undefined:code;
   if (!kind) {
-   kind=/quotaexceeded|ENOSPC|disk.*full/i.test(name+' '+text)?'disk_full'
+   kind=type==='generation' && /error TS\d+|TypeScript/i.test(text)?'compile_failed'
+    :type==='generation' && /Cannot find module|Module not found|Could not resolve|Failed to resolve import/i.test(text)?'dependency_missing'
+    :type==='generation' && /build failed|verification failed/i.test(text)?'build_failed'
+    :/quotaexceeded|ENOSPC|disk.*full/i.test(name+' '+text)?'disk_full'
     :/timeout|timed out|超时/i.test(name+' '+text)?'timeout'
     :/quota|insufficient|balance|credit|余额|额度|\b402\b/i.test(text)?'quota'
     :/\b429\b|rate.?limit|限流/i.test(text)?'rate_limit'
@@ -60,7 +63,7 @@ export function reportClientError(type:string,error:unknown,code?:string) {
   if(kind==='unknown' && type==='model_response')kind='invalid_format';
   if (!kinds.has(kind)) kind='unknown';
   if (object) seen.add(object);
-  enqueue(type,kind);
+  enqueue(type,kind,type==='generation'?buildDiagnostic(text):undefined);
  } catch {} // Even hostile error getters or a broken desktop bridge cannot escape.
 }
 export function inheritClientError(original:unknown,wrapped:Error):Error {
@@ -75,4 +78,14 @@ if (typeof window !== 'undefined') {
   window.addEventListener('error',event=>reportClientError('runtime',event.error));
   window.addEventListener('unhandledrejection',event=>reportClientError('unhandled',event.reason));
  } catch {}
+}
+
+// Only compiler diagnostic lines leave the client, never arbitrary terminal output.
+function buildDiagnostic(text:string):string {
+ return text.replace(/\x1b\[[0-9;]*m/g,'').split(/\r?\n/)
+  .filter(line=>/error TS\d+|Cannot find module|Module not found|Could not resolve|Failed to resolve import/i.test(line))
+  .slice(0,12).map(line=>line.replace(/(?:[A-Za-z]:[\\/]|\/(?:Users|home|tmp)\/)[^\s:'"]+/g,'[local-path]')
+   .replace(/https?:\/\/[^\s'"<>]+/gi,'[url]')
+   .replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]+/g,'[redacted]')
+   .replace(/((?:api[_-]?key|token|password|authorization|secret)\s*[:=]\s*)[^\s,;]+/gi,'$1[redacted]').slice(0,400)).join('\n').slice(0,4000);
 }

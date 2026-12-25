@@ -10,7 +10,7 @@ const compile=file=>stripTypeScriptTypes(fs.readFileSync(file,'utf8').replace(/^
 const wait=()=>new Promise(resolve=>setTimeout(resolve,15));
 function client(fetch) {
  const reports=[];
- const window={openCore:{report:(type,kind)=>reports.push({type,kind})},addEventListener(){}};
+ const window={openCore:{report:(type,kind,detail)=>reports.push({type,kind,detail})},addEventListener(){}};
  const context=vm.createContext({window,fetch,setTimeout,clearTimeout,ReadableStream,TextEncoder,TextDecoder,Response,AbortController,console});
  vm.runInContext(compile('src/lib/telemetry.ts'),context);
  vm.runInContext(compile('src/lib/llm.ts'),context);
@@ -85,6 +85,19 @@ test('main-process counters persist per project/day, deduplicate after restart a
   let run=launch();for(let i=0;i<4;i++)for(let j=0;j<3;j++)run.ipc.emit('open-core:event',run.event,{type:'generated',kind:'private-project-'+i});
   const saved=JSON.parse(fs.readFileSync(filename));const day=Object.keys(saved.days)[0];assert.equal(saved.days[day].generated_count,4);assert.equal(saved.enabled,undefined);assert(!JSON.stringify(saved).includes('private-project'));
   run.app.emit('before-quit');run=launch();run.ipc.emit('open-core:event',run.event,{type:'generated',kind:'private-project-0'});await run.flush();
-  assert.equal(run.requests[0].body.generated_count,4);assert.equal(run.requests[0].body.project,'lynxcode');assert(!JSON.stringify(run.requests).includes('document_keys'));run.app.emit('before-quit');
+  assert.equal(run.requests[0].body.generated_count,4);assert.equal(run.requests[0].body.project,'lynxcode');assert(!JSON.stringify(run.requests).includes('document_keys'));
+  run.ipc.emit('open-core:event',run.event,{type:'generation',kind:'compile_failed',detail:"private prompt\nsrc/App.tsx(1,38): error TS6133: 'useRef' is declared but its value is never read. api_key=secret-never-send\nAuthorization: Bearer secret-never-send"});
+  await run.flush();await wait();
+  const diagnostic=run.requests.find(r=>r.body.message==='generation: compile_failed');
+  assert(diagnostic);assert(diagnostic.body.stack.includes('TS6133'));assert(!diagnostic.body.stack.includes('secret-never-send'));assert(!diagnostic.body.stack.includes('private prompt'));run.app.emit('before-quit');
  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('compiler errors retain bounded sanitized diagnostics and broken reporting never escapes',async()=>{
+ const c=client();
+ const log="private prompt never transmit\nsrc/App.tsx(1,38): error TS6133: 'useRef' is declared but its value is never read.\nsrc/main.tsx(4,8): error TS2307: Cannot find module 'sk-privatekey'.\nAuthorization: Bearer private-key";
+ c.context.reportClientError('generation',new Error(log));await wait();
+ assert.equal(c.reports[0].kind,'compile_failed');assert(c.reports[0].detail.includes('TS6133'));assert(c.reports[0].detail.includes('TS2307'));
+ assert(!JSON.stringify(c.reports).includes('private prompt'));assert(!JSON.stringify(c.reports).includes('sk-privatekey'));assert(!JSON.stringify(c.reports).includes('Bearer'));
+ c.context.reportClientError('generation',new Error("Cannot find module 'react'"));await wait();assert(c.reports.some(e=>e.kind==='dependency_missing'));
 });

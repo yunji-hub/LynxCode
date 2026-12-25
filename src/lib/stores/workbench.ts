@@ -545,7 +545,7 @@ export class WorkbenchStore {
   recordPreviewError(error: {message?: string; stack?: string}) {
     const content = String(error?.stack || error?.message || '').trim();
     if (!content) return;
-    reportClientError('generation',error);
+    reportClientError('generation',error,'preview_failed');
     const entries = this.errorShellArr.get();
     if (!entries.some((entry: any) => entry?.content === content)) {
       this.updateErrorShellArr([...entries, {title: error.message || 'Preview runtime error', content}].slice(-20));
@@ -611,6 +611,7 @@ export class WorkbenchStore {
       }
     } catch (error) {
       if (this.siteUUID === project) {
+        reportClientError('generation',error);
         const originalDetails = error instanceof Error ? error.message : String(error);
         const unchanged = baseline && !Object.entries(expectedFiles).some(([path,content]) => baseline[path] !== content);
         const details = unchanged ? `No source changes were produced and verification still failed. Do not repeat unchanged files or install commands; investigate the specific failing check.\n${originalDetails}` : originalDetails;
