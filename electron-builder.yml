@@ -15,6 +15,9 @@ files:
   - electron/preview-command.cjs
   - electron/command-runtime.cjs
   - electron/model-catalog.cjs
+  - electron/telemetry.cjs
+  - electron/release-download.cjs
+  - electron/report-config.local.json
   - electron/build/icon.ico
   - package.json
   - LICENSE

@@ -9,7 +9,7 @@ function load(ctx, file) {
 }
 
 test('only root config files enter the config group; nested configs stay with their source folder', () => {
-  const ctx = vm.createContext({}); load(ctx, 'src/utils/projectConfigFiles.ts');
+  const ctx = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),}); load(ctx, 'src/utils/projectConfigFiles.ts');
   assert(ctx.isProjectConfigFile('/home/project/package.json'));
   assert(ctx.isProjectConfigFile('/home/project/tsconfig.json'));
   assert(ctx.isProjectConfigFile('vite.config.ts'));
@@ -19,7 +19,7 @@ test('only root config files enter the config group; nested configs stay with th
 });
 
 test('frontend policy permits React source and rejects backend files, dependencies and commands', () => {
-  const ctx = vm.createContext({}); load(ctx, 'src/utils/frontendScope.ts');
+  const ctx = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),}); load(ctx, 'src/utils/frontendScope.ts');
   assert.equal(ctx.frontendFileIssue('src/App.tsx', 'export default () => null;'), undefined);
   assert.equal(ctx.frontendFileIssue('src/api/client.ts', 'fetch("/example")'), undefined);
   assert.equal(ctx.frontendFileIssue('package.json', JSON.stringify({ dependencies: { react: '*', 'react-dom': '*' }, devDependencies: { vite: '*' } })), undefined);
@@ -31,7 +31,7 @@ test('frontend policy permits React source and rejects backend files, dependenci
 });
 
 test('old React history without recorded commands falls back to its actual Vite script', () => {
-  const ctx = vm.createContext({});
+  const ctx = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),});
   load(ctx, 'src/utils/artifactActions.ts'); load(ctx, 'src/utils/commandCwd.ts'); load(ctx, 'src/utils/historyCommands.ts');
   const files = { 'package.json': JSON.stringify({ dependencies: { react: '*' }, scripts: { dev: 'vite --host' } }) };
   const fallback = ctx.resolveHistoryCommands([], [], files);
@@ -44,7 +44,7 @@ test('old React history without recorded commands falls back to its actual Vite 
 
 test('desktop history writes restored files before commands and cancels when project changes', async () => {
   const calls = [];
-  const ctx = vm.createContext({ setTimeout, clearTimeout, isElectron: true, electronAPI: { writeFile: async (...args) => calls.push(['file', ...args]) } });
+  const ctx = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), setTimeout, clearTimeout, isElectron: true, electronAPI: { writeFile: async (...args) => calls.push(['file', ...args]) } });
   const source = read('src/lib/stores/workbench.ts');
   const method = source.slice(source.indexOf('  async restartHistory('), source.indexOf('  fastPopulateFiles(')).replace(/#previewsStore/g, 'previews');
   vm.runInContext(stripTypeScriptTypes(`globalThis.Harness = class { ${method} };`, { mode: 'transform' }), ctx);
@@ -65,7 +65,7 @@ test('desktop history writes restored files before commands and cancels when pro
 
 test('desktop history startup is not mistaken for replaying an old generation action', () => {
   const atom = value => ({ get: () => value, set() {} });
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),
     isElectron: true, localStorage: { getItem: () => null }, isLastChatNormal: atom(false), isLastChatNormalId: atom(''), isManage: atom(0), isBackendChatLength: atom(0),
     workbenchStore: { siteUUID: 'project', chatAppended: atom(false), lastChatId: atom('older-message'), runEditAction: atom(false), handlerRunProcessDataBase: atom(false), handlerRunCommand: atom(false), readonlyAction: atom(false) },
   });
@@ -81,7 +81,7 @@ test('history startup reuses a responsive preview without writing files or runni
   const source = read('src/lib/stores/workbench.ts');
   const method = source.slice(source.indexOf('  async restartHistory('), source.indexOf('  fastPopulateFiles(')).replace(/#previewsStore/g, 'previews');
   const calls = [];
-  const ctx = vm.createContext({ setTimeout, clearTimeout, AbortSignal, fetch: async () => ({ok:true}), isElectron:true, electronAPI:{} });
+  const ctx = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), setTimeout, clearTimeout, AbortSignal, fetch: async () => ({ok:true}), isElectron:true, electronAPI:{} });
   vm.runInContext(stripTypeScriptTypes(`globalThis.Harness = class { ${method} };`, {mode:'transform'}), ctx);
   const store = new ctx.Harness();
   store.siteUUID = 'same-project';
@@ -96,7 +96,7 @@ test('history startup stops at a failed installation and reports its real error'
   const source = read('src/lib/stores/workbench.ts');
   const method = source.slice(source.indexOf('  async restartHistory('), source.indexOf('  fastPopulateFiles(')).replace(/#previewsStore/g, 'previews');
   const calls = [];
-  const ctx = vm.createContext({setTimeout,clearTimeout,isElectron:false});
+  const ctx = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),setTimeout,clearTimeout,isElectron:false});
   vm.runInContext(stripTypeScriptTypes(`globalThis.Harness = class { ${method} };`,{mode:'transform'}),ctx);
   const store = new ctx.Harness();
   store.siteUUID = 'project';

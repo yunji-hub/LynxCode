@@ -3,7 +3,7 @@
  * - 通过自定义 app:// 协议加载 dist（解决 file:// 下 ES module 的 CORS 问题）
  * - IPC：工作目录选择 / 写文件 / 执行 npm 命令（流式输出）
  */
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu, nativeTheme, shell, powerMonitor } = require('electron');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const fs = require('node:fs').promises;
@@ -22,6 +22,14 @@ if (app.isPackaged) {
 
 const production = app.isPackaged || process.env.NODE_ENV === 'production';
 
+let telemetry;
+const diagnostic = (type, error, fallback = 'unknown') => {
+  try {
+    const text = String(error?.message || error?.code || '').slice(0,4096);
+    const kind = /\b401\b/.test(text) ? 'auth' : /\b429\b/.test(text) ? 'rate_limit' : /\b402\b/.test(text) ? 'quota' : /\b5\d\d\b/.test(text) ? 'unavailable' : /ENOSPC|quotaexceeded|disk.*full/i.test(text) ? 'disk_full' : /EACCES|EPERM|403/i.test(text) ? 'permission' : /timeout|ETIMEDOUT/i.test(text) ? 'timeout' : /network|fetch|ECONN|ENOTFOUND/i.test(text) ? 'network' : fallback;
+    telemetry?.error(type, kind);
+  } catch {}
+};
 let mainWindow = null;
 let workingDir = '';
 let currentChild = null;
@@ -65,6 +73,7 @@ async function saveConfig() {
     await fs.mkdir(path.dirname(cfgPath), { recursive: true });
     await fs.writeFile(cfgPath, JSON.stringify({ workingDir }), 'utf8');
   } catch (err) {
+    diagnostic('storage',err,'write_failed');
     console.error('save config failed', err);
   }
 }
@@ -108,6 +117,8 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+
+  try {telemetry?.start(mainWindow);} catch {}
 
   const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5198';
 
@@ -166,6 +177,7 @@ if (!production) {
 }
 
 app.whenReady().then(async () => {
+  try {telemetry = require('./telemetry.cjs').createTelemetry({app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow});} catch {}
   await loadConfig();
 
   // 去掉默认菜单栏（File/Edit/View 等）
@@ -206,11 +218,18 @@ app.whenReady().then(async () => {
   // —— 工作目录 ——
   ipcMain.handle('fs:get-working-dir', async () => workingDir || defaultWorkingDir());
   ipcMain.handle('models:catalog', async (event, request) => {
+    try {
     if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error('Untrusted model catalog request');
     const senderUrl = new URL(event.senderFrame.url);
     const devUrl = !production && process.env.VITE_DEV_SERVER_URL ? new URL(process.env.VITE_DEV_SERVER_URL) : null;
     if (!(senderUrl.protocol === 'app:' && senderUrl.hostname === 'localhost') && !(devUrl && senderUrl.origin === devUrl.origin)) throw new Error('Untrusted model catalog origin');
-    return fetchModelCatalog(request || {}, (url, options) => net.fetch(url, options));
+    const result = await fetchModelCatalog(request || {}, (url, options) => net.fetch(url, options));
+    if(result.supported && result.ok === false) {
+      if(result.error === 'invalid-catalog') diagnostic('model_response',null,'invalid_format');
+      else diagnostic('model_request',new Error(String(result.status || result.error || 'unknown')),['timeout','network'].includes(result.error) ? result.error : 'http');
+    }
+    return result;
+    } catch(error) {diagnostic('model_request',error,'unknown');throw error;}
   });
   ipcMain.handle('fs:get-project-dir', async (_e, siteUUID) => projectDirOf(siteUUID));
   ipcMain.handle('fs:open-project-dir', async (_e, siteUUID) => {
@@ -243,6 +262,7 @@ app.whenReady().then(async () => {
 
   // —— 写文件：{ siteUUID, relPath, content } ——
   ipcMain.handle('fs:write-file', async (_e, { siteUUID, relPath, content }) => {
+    try {
     const projectDir = projectDirOf(siteUUID);
     const safeRel = String(relPath || '').replace(/^\/+/, '').replaceAll('..', '');
     const target = path.join(projectDir, safeRel);
@@ -254,10 +274,12 @@ app.whenReady().then(async () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, String(content ?? ''), 'utf8');
     return { ok: true, path: target };
+    } catch(error) {diagnostic('storage',error,'write_failed');throw error;}
   });
 
   // —— 执行 npm 命令：{ siteUUID, command, cwd, runId } ——
   ipcMain.handle('fs:edit-files', async (_event, { siteUUID, edits }) => {
+    try {
     const root = path.resolve(projectDirOf(siteUUID));
     const editorDir = app.isPackaged ? path.join(process.resourcesPath, 'editor') : path.join(__dirname, '../exec-service');
     const { applySourcePatches } = await import(pathToFileURL(path.join(editorDir, 'source-patches.mjs')).href);
@@ -280,6 +302,7 @@ app.whenReady().then(async () => {
       throw error;
     }
     return { files: updates };
+    } catch(error) {diagnostic('storage',error,'write_failed');throw error;}
   });
 
   ipcMain.handle('shell:run-command', async (e, { siteUUID, command, cwd, runId }) => {

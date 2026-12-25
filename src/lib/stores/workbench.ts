@@ -13,6 +13,7 @@ import { FilesStore, type FileMap } from './files';
 import { PreviewsStore } from './previews';
 import { TerminalStore } from './terminal';
 import JSZip from 'jszip';
+import { reportClientError } from '~/lib/telemetry';
 import { saveAs } from 'file-saver';
 import { Octokit, type RestEndpointMethodTypes } from '@octokit/rest';
 import { extractRelativePath } from '~/utils/diff';
@@ -544,6 +545,7 @@ export class WorkbenchStore {
   recordPreviewError(error: {message?: string; stack?: string}) {
     const content = String(error?.stack || error?.message || '').trim();
     if (!content) return;
+    reportClientError('generation',error);
     const entries = this.errorShellArr.get();
     if (!entries.some((entry: any) => entry?.content === content)) {
       this.updateErrorShellArr([...entries, {title: error.message || 'Preview runtime error', content}].slice(-20));
@@ -878,6 +880,7 @@ export class WorkbenchStore {
   }
 
   async downloadZip() {
+    try {
     const zip = new JSZip();
     const files = this.files.get();
 
@@ -913,6 +916,7 @@ export class WorkbenchStore {
     // Generate the zip file and save it
     const content = await zip.generateAsync({ type: 'blob' });
     saveAs(content, `${uniqueProjectName}.zip`);
+    } catch(error) {reportClientError('export',error);throw error;}
   }
 
   async syncFiles(targetHandle: FileSystemDirectoryHandle) {

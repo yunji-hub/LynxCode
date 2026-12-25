@@ -6,7 +6,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import localEditor from '../exec-service/editor-plugin.mjs';
 
 function helpers() {
-  const context=vm.createContext({});
+  const context=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),});
   vm.runInContext(stripTypeScriptTypes(fs.readFileSync('src/utils/conversationSnapshot.ts','utf8').replace(/export /g,''),{mode:'transform'}),context);
   return context;
 }
@@ -64,7 +64,7 @@ test('repair record renders the original problem groups without collapsing them 
   const end=source.indexOf('  // 这是从控制台读取终端内容时的报错信息',start);
   const groups=[{title:'TypeScript',content:'TS6133'},{title:'Install',content:'ERESOLVE'},{title:'Start',content:'blocked'}];
   let rendered;
-  const ctx=vm.createContext({message_type:'error',errorMessageStr:'one combined log',repairProblems:groups,useEffect:fn=>fn(),setFixMessages:value=>{rendered=value;}});
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),message_type:'error',errorMessageStr:'one combined log',repairProblems:groups,useEffect:fn=>fn(),setFixMessages:value=>{rendered=value;}});
   vm.runInContext(stripTypeScriptTypes(source.slice(start,end),{mode:'transform'}),ctx);
   assert.deepEqual(rendered,groups);
   assert.equal(rendered.length,3);
@@ -76,7 +76,7 @@ test('desktop window waits for the final history transaction before closing',asy
   let handler,resolveSave,closes=0,prevented=0;
   const saving=new Promise(resolve=>{resolveSave=resolve;});
   const window={webContents:{isDestroyed:()=>false,isCrashed:()=>false,executeJavaScript:()=>saving},on:(_event,callback)=>{handler=callback;},isDestroyed:()=>false,close:()=>{closes++;}};
-  const ctx=vm.createContext({mainWindow:window,setTimeout,clearTimeout,dialog:{showErrorBox:()=>assert.fail('save should succeed')}});
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),mainWindow:window,setTimeout,clearTimeout,dialog:{showErrorBox:()=>assert.fail('save should succeed')}});
   vm.runInContext(source.slice(start,end),ctx);
   handler({preventDefault:()=>{prevented++;}});
   assert.equal(prevented,1);
@@ -90,7 +90,7 @@ test('manual editor saves persist to history and disk before clearing the dirty 
   const source=fs.readFileSync('src/lib/stores/workbench.ts','utf8');
   const start=source.indexOf('  async saveFile('),end=source.indexOf('\n  async saveCurrentDocument(',start);
   const writes=[];
-  const ctx=vm.createContext({isElectron:true,electronAPI:{writeFile:async(...args)=>writes.push(['disk',...args])},saveProjectEdits:async(...args)=>writes.push(['history',...args])});
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),isElectron:true,electronAPI:{writeFile:async(...args)=>writes.push(['disk',...args])},saveProjectEdits:async(...args)=>writes.push(['history',...args])});
   const wrapper='class Harness {#editorStore={documents:{get:()=>({"/home/project/src/App.tsx":{value:"user edit"}})}};#filesStore={saveFile:async()=>{}};siteUUID="project";unsavedFiles={get:()=>new Set(["/home/project/src/App.tsx"]),set:value=>{this.saved=value;}};'+source.slice(start,end)+'};globalThis.harness=new Harness();';
   vm.runInContext(stripTypeScriptTypes(wrapper,{mode:'transform'}),ctx);
   await ctx.harness.saveFile('/home/project/src/App.tsx');
@@ -104,7 +104,7 @@ test('sending a new message after history restore keeps old messages on the read
   let live=false;
   const calls=[];
   const parser=kind=>({reset(){},parse(key){calls.push([kind,key]);return '';}});
-  const ctx=vm.createContext({workbenchStore:{chatAppended:{get:()=>live}},liveMessageParser:parser('live'),historyMessageParser:parser('history'),
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),workbenchStore:{chatAppended:{get:()=>live}},liveMessageParser:parser('live'),historyMessageParser:parser('history'),
     parserStateRef:{current:{mode:null,first:true}},historicalMessageKeys:{current:new Set()},parsedMessageKeys:{current:new Map()},setParsedMessages(){},useCallback:fn=>fn});
   vm.runInContext(stripTypeScriptTypes(source.slice(start,end),{mode:'transform'}),ctx);
   const old={id:'old',role:'assistant',content:'saved commands'};
@@ -121,7 +121,7 @@ test('history autosave updates presentation without replaying old AI files',()=>
   const {snapshotConversation}=helpers();
   const calls=[];
   const store=value=>({get:()=>value,listen:()=>()=>{}});
-  const ctx=vm.createContext({useEffect:fn=>fn(),messages:[{id:'old',role:'assistant',content:'old AI source'}],initialMessages:[{}],isLoading:false,
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),useEffect:fn=>fn(),messages:[{id:'old',role:'assistant',content:'old AI source'}],initialMessages:[{}],isLoading:false,
     workbenchStore:{siteUUID:'project',artifacts:store({}),errorShellArr:store([]),kiwiTerminalContent:store(''),saveAllFiles:async()=>{}},
     snapshotConversation,flushProjectSaves:async()=>{},storeMessageHistory:async(messages,saveFiles)=>{calls.push({messages,saveFiles});},
     toast:{error(){}},setTimeout:()=>0,clearTimeout(){},window:{addEventListener(){},removeEventListener(){}}});
@@ -157,7 +157,7 @@ async function historyNoticeHarness(recovery){
  const end=source.indexOf('  }, [ready, initialMessages]);',start)+'  }, [ready, initialMessages]);'.length;
  const updates=[],dismissed=[],unsubscribed=[];let cleanup,preview,repair,reject;
  const workbenchStore={siteUUID:'project',previews:{listen:fn=>{preview=fn;return()=>unsubscribed.push('preview');}},repairResult:{listen:fn=>{repair=fn;return()=>unsubscribed.push('repair');}},restartHistory:()=>new Promise((_,fail)=>{reject=fail;})};
- const ctx=vm.createContext({useEffect:fn=>{cleanup=fn();},historyStartup:{current:{project:'project',files:{}}},ready:true,initialMessages:[],historyStartupStarted:{current:false},workbenchStore,getProjectCommands:async()=>[],resolveHistoryCommands:()=>[{type:'start',command:'npm run dev'}],toast:{loading:()=>1,update:(_,value)=>updates.push(value),dismiss:id=>dismissed.push(id)}});
+ const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),useEffect:fn=>{cleanup=fn();},historyStartup:{current:{project:'project',files:{}}},ready:true,initialMessages:[],historyStartupStarted:{current:false},workbenchStore,getProjectCommands:async()=>[],resolveHistoryCommands:()=>[{type:'start',command:'npm run dev'}],toast:{loading:()=>1,update:(_,value)=>updates.push(value),dismiss:id=>dismissed.push(id)}});
  vm.runInContext(stripTypeScriptTypes(source.slice(start,end),{mode:'transform'}),ctx);
  await new Promise(resolve=>setImmediate(resolve));
  if(recovery==='preview')preview('http://localhost:5173/');

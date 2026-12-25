@@ -1,3 +1,4 @@
+import { reportClientError } from '~/lib/telemetry';
 import { referenceImages, referenceImageInstructions } from '~/utils/referenceImages';
 import { textContextSize } from '~/utils/contextSize';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -410,6 +411,7 @@ const useChat = ({
           onFinish?.([...messages, newUserMsg, finalAssistantMsg]);
         } catch (error: any) {
           if (repairing && workbenchStore.siteUUID !== repairProject) return;
+          reportClientError('generation',error);
           console.error('Chat error:', error);
           updateStreamingMessage.cancel();
           if (contentAccumulator && !responseCommitted) setHistoryMessages((prev) => [...prev, { ...initialAssistantMsg, content: contentAccumulator }]);

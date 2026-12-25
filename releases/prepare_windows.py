@@ -23,8 +23,11 @@ if destination.exists():
     shutil.rmtree(destination)
 shutil.copytree(frontend, destination)
 (root / 'electron').mkdir(exist_ok=True)
-for name in ['main.cjs', 'preload.cjs', 'command-runtime.cjs', 'preview-command.cjs']:
+for name in ['main.cjs', 'preload.cjs', 'command-runtime.cjs', 'preview-command.cjs', 'model-catalog.cjs', 'telemetry.cjs', 'release-download.cjs']:
     shutil.copyfile(Path('electron') / name, root / 'electron' / name)
+local_config = Path('electron/report-config.local.json')
+if local_config.is_file():
+    shutil.copyfile(local_config, root / 'electron/report-config.local.json')
 for name in ['LICENSE', 'NOTICE', 'TRADEMARKS.md']:
     shutil.copyfile(name, root / name)
 (root / 'electron' / 'build').mkdir(exist_ok=True)

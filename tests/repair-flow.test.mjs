@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { stripTypeScriptTypes } from 'node:module';
 
 function load(file, globals = {}) {
-  const context = vm.createContext(globals);
+  const context = vm.createContext({reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), ...globals});
   const source = fs.readFileSync(file, 'utf8').replace(/^import .*;\r?\n/gm, '')
     .replace(/export /g, '').replace(/import.meta.hot/g, 'undefined');
   vm.runInContext(stripTypeScriptTypes(source, { mode: 'transform' }), context);
@@ -101,7 +101,7 @@ test('repair locking is acquired before awaiting and a second click cannot submi
   const end=source.indexOf('\n  useEffect(',start);
   let locked=false, submissions=0, finish;
   const pending=new Promise(resolve=>{finish=resolve;});
-  const ctx=vm.createContext({buildComplete:false,generationBusy:false,managerNum:0,previousError:{current:''},hasAttemptedFix:{current:false},
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),buildComplete:false,generationBusy:false,managerNum:0,previousError:{current:''},hasAttemptedFix:{current:false},
     attemptFixRef:{current:null},attemptFixValue:'',chatStore:{setKey(){}},toast:{error(){},info(){}},t:x=>x,toastConfigNone:{},
     setFixMessages(){},setFixErrorLines(){},setAttemptFixValue(){},collectRepairDiagnostics:()=> 'error TS2305',repairProblemGroups:()=>[{title:'error',content:'error TS2305'}],isIgnoredError:()=>false,regexCaptureError:/error/i,errorKey:x=>x,
     workbenchStore:{siteUUID:'project',fixProblems:{get:()=>locked},currentView:{get:()=> 'code'},setFixProblems:value=>{locked=value;},
@@ -123,7 +123,7 @@ test('model repair context includes current source and current errors, without r
   const source=fs.readFileSync('src/lib/hooks/useChat.ts','utf8');
   const start=source.indexOf('  const buildLlmMessages =');
   const end=source.indexOf('\n  const append =',start);
-  const ctx=vm.createContext({
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),
     historyMessages:[{role:'user',content:'original requirements'},{role:'user',message_type:'error',message_content:'OLD_ERROR',content:'preserve the header'}],
     extractUserText:x=>x,extractUserImages:()=>[],textContextSize:()=>0,
     workbenchStore:{files:{get:()=>({'/home/project/icons.ts':{type:'file',content:'LATEST_EXPORT',isBinary:false}})}},
@@ -147,7 +147,7 @@ function workbenchHarness({ wait = async()=>{}, write = async()=>{}, exitCode = 
     '/home/project/package.json':{type:'file',content:'{"scripts":{"build":"vite build","dev":"vite"}}'},
     '/home/project/icons.ts':{type:'file',content:'export const CodeIcon = 1;'},
   };
-  const ctx=vm.createContext({validateRepair:helpers().validateRepair,isElectron:true,electronAPI:{writeFile:write},setTimeout});
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),validateRepair:helpers().validateRepair,isElectron:true,electronAPI:{writeFile:write},setTimeout});
   vm.runInContext(stripTypeScriptTypes('class Harness { #previewsStore = {};\n'+source.slice(start,end)+'\n};globalThis.harness = new Harness();',{mode:'transform'}),ctx);
   const harness=ctx.harness;
   Object.assign(harness,{
@@ -254,7 +254,7 @@ test('malformed repair envelope goes to format retry rather than unbounded outpu
   const source = fs.readFileSync('src/lib/hooks/useChat.ts','utf8');
   const start = source.indexOf('              const envelopeOnly =');
   const end = source.indexOf('              contentAccumulator = normalizeArtifactEnvelope',start);
-  const context = vm.createContext({contentAccumulator:'[kiwiArtifact id="fix" title="Fix types"> raw code',finishReason:'length',unfinished:false});
+  const context = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),contentAccumulator:'[kiwiArtifact id="fix" title="Fix types"> raw code',finishReason:'length',unfinished:false});
   vm.runInContext(source.slice(start,end),context);
   context.contentAccumulator = '<kiwiArtifact id="ok"><kiwiAction type="shell">npm run build</kiwiAction></kiwiArtifact>\n[kiwiArtifact id="broken">';
   vm.runInContext('{'+source.slice(start,end)+'}',context);
@@ -392,7 +392,7 @@ test('late preview failures invalidate a passed repair and retain multiple cause
   const source=fs.readFileSync('src/lib/stores/workbench.ts','utf8');
   const start=source.indexOf('  recordPreviewError('), end=source.indexOf('\n  async verifyRepair(',start);
   let result={messageId:'repair',status:'passed'},errors=[];
-  const context=vm.createContext({});
+  const context=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),});
   vm.runInContext(stripTypeScriptTypes('class Harness {\n'+source.slice(start,end)+'\n};globalThis.harness=new Harness();',{mode:'transform'}),context);
   Object.assign(context.harness,{errorShellArr:{get:()=>errors},updateErrorShellArr:next=>{errors=next;},updateBuildError(){},repairResult:{get:()=>result,set:next=>{result=next;}}});
   context.harness.recordPreviewError({message:'Stylesheet load error',stack:'Stylesheet load error: index.css'});
@@ -453,7 +453,7 @@ test('manual command routing selects the clicked action, supports string IDs, an
   const source=fs.readFileSync('src/utils/addAndRunAction.ts','utf8');
   const start=source.indexOf('export const customerRunCommand ='),end=source.indexOf('// 过滤几乎相同的命令',start);
   const calls=[];
-  const ctx=vm.createContext({workbenchStore:{artifacts:{get:()=>({response:{runner:{actions:{get:()=>({first:{type:'shell',content:'npm install'},second:{type:'shell',content:'npm install'}})},runStartEditAction:async id=>{calls.push(id);return true;}}}})}}});
+  const ctx=vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),workbenchStore:{artifacts:{get:()=>({response:{runner:{actions:{get:()=>({first:{type:'shell',content:'npm install'},second:{type:'shell',content:'npm install'}})},runStartEditAction:async id=>{calls.push(id);return true;}}}})}}});
   vm.runInContext(stripTypeScriptTypes(source.slice(start,end).replace('export ',''),{mode:'transform'}),ctx);
   assert.equal(await vm.runInContext('customerRunCommand("npm install","response","second")',ctx),true);
   assert.deepEqual(calls,['second']);

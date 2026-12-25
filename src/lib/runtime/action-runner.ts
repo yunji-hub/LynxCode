@@ -1,3 +1,4 @@
+import { reportClientError, reportGeneratedDocument } from '~/lib/telemetry';
 import { saveProjectEdits } from '~/lib/persistence/db';
 import { atom, map, type MapStore } from 'nanostores';
 import * as nodePath from 'node:path';
@@ -312,6 +313,7 @@ export class ActionRunner {
         error: undefined,
       });
     } catch (error) {
+      reportClientError('generation', error);
       const details = error instanceof Error ? error.message : String(error);
       this.#updateAction(actionId, { status: 'failed', error: details });
       // A red action card is not enough: validation/portability/disk failures
@@ -538,6 +540,7 @@ export class ActionRunner {
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       await this.#fileStore.createOrUpdateFile(action);
+      if (!isStreaming && String(action.content ?? '').trim() && workbenchStore.siteUUID) reportGeneratedDocument(workbenchStore.siteUUID);
       // Streaming previews may be incomplete; only a closed file action is a saved version.
       if (!isStreaming && workbenchStore.siteUUID) await saveProjectEdits(workbenchStore.siteUUID, { [String(action.filePath).replace(/^\/home\/project\//, "")]: String(action.content ?? "") });
       logger.debug(`File written ${action.filePath}`);
@@ -550,6 +553,7 @@ export class ActionRunner {
         }
       }
     } catch (error) {
+      reportClientError('storage', error, 'write_failed');
       logger.error('111 Failed to write file\n\n', error);
       throw error;
     } finally {

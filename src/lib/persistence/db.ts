@@ -1,3 +1,4 @@
+import { reportClientError } from '~/lib/telemetry';
 import { getPromptProjectTitle, resolveProjectTitle } from './projectTitle';
 type Message = any;
 import { createScopedLogger } from '~/utils/logger';
@@ -51,6 +52,7 @@ export async function openDatabase(): Promise<IDBDatabase | undefined> {
     };
 
     request.onerror = (event: Event) => {
+      reportClientError('storage',(event.target as IDBOpenDBRequest).error,'read_failed');
       resolve(undefined);
       logger.error((event.target as IDBOpenDBRequest).error);
     };
@@ -62,7 +64,7 @@ export async function getAll(db: IDBDatabase): Promise<ChatHistoryItem[]> {
   return new Promise((resolve, reject) => {
     const request = db.transaction(CHATS_STORE, 'readonly').objectStore(CHATS_STORE).getAll();
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -80,7 +82,7 @@ export async function setMessages(
     const transaction = db.transaction(CHATS_STORE, 'readwrite');
     const store = transaction.objectStore(CHATS_STORE);
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
+    transaction.onerror = () => (reportClientError('storage',transaction.error),reject(transaction.error));
     transaction.onabort = () => reject(transaction.error || new Error('History save aborted'));
 
     // Resolve record identity and reserve its URL inside the same serialized transaction.
@@ -114,7 +116,7 @@ export async function getMessagesById(db: IDBDatabase, id: string): Promise<Chat
   return new Promise((resolve, reject) => {
     const request = db.transaction(CHATS_STORE, 'readonly').objectStore(CHATS_STORE).get(id);
     request.onsuccess = () => resolve(request.result as ChatHistoryItem | undefined);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -149,7 +151,7 @@ export async function getMessagesByUrlId(db: IDBDatabase, id: string): Promise<C
     const request = index.get(id);
 
     request.onsuccess = () => resolve(request.result as ChatHistoryItem);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -160,7 +162,7 @@ export async function deleteById(db: IDBDatabase, id: string): Promise<void> {
     const request = store.delete(id);
 
     request.onsuccess = () => resolve(undefined);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -175,7 +177,7 @@ export async function getNextId(db: IDBDatabase): Promise<string> {
       resolve(String(+highestId + 1));
     };
 
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -215,7 +217,7 @@ async function getUrlIds(db: IDBDatabase): Promise<string[]> {
     };
 
     request.onerror = () => {
-      reject(request.error);
+      (reportClientError('storage',request.error),reject(request.error));
     };
   });
 }
@@ -322,7 +324,7 @@ export async function getSetting<T = any>(db: IDBDatabase, key: string): Promise
       resolve(record ? record.value : undefined);
     };
 
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -343,7 +345,7 @@ export async function getAllSettings(db: IDBDatabase): Promise<Record<string, an
       resolve(result);
     };
 
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -356,7 +358,7 @@ export async function setSetting<T = any>(db: IDBDatabase, key: string, value: T
     const request = store.put(record);
 
     request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -377,8 +379,8 @@ export async function setSettings(db: IDBDatabase, entries: Record<string, any>)
     keys.forEach((key) => store.put({ key, value: entries[key], updatedAt }));
 
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error);
+    transaction.onerror = () => (reportClientError('storage',transaction.error),reject(transaction.error));
+    transaction.onabort = () => (reportClientError('storage',transaction.error),reject(transaction.error));
   });
 }
 
@@ -390,7 +392,7 @@ export async function deleteSetting(db: IDBDatabase, key: string): Promise<void>
     const request = store.delete(key);
 
     request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -404,8 +406,8 @@ export async function saveProjectEdits(projectId: string, files: Record<string, 
     const request = store.get(key);
     request.onsuccess = () => store.put({ key, value: { ...request.result?.value, ...files } });
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+    tx.onerror = () => (reportClientError('storage',tx.error),reject(tx.error));
+    tx.onabort = () => (reportClientError('storage',tx.error),reject(tx.error));
   });
 }
 export async function getProjectEdits(projectId: string): Promise<Record<string, string>> {
@@ -414,7 +416,7 @@ export async function getProjectEdits(projectId: string): Promise<Record<string,
   return new Promise((resolve, reject) => {
     const request = db.transaction(SETTINGS_STORE).objectStore(SETTINGS_STORE).get(`project-edits:${projectId}`);
     request.onsuccess = () => resolve(request.result?.value || {});
-    request.onerror = () => reject(request.error);
+    request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
 
@@ -443,7 +445,7 @@ export async function renameLocalProject(id: string, title: string) {
       store.put({ ...request.result, description: title.trim(), titleManual: true });
     };
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => (reportClientError('storage',tx.error),reject(tx.error));
     tx.onabort = () => reject(tx.error || new Error('Project not found'));
   });
 }

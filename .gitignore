@@ -1,3 +1,4 @@
+electron/report-config.local.json
 logs
 *.log
 npm-debug.log*

@@ -5,8 +5,8 @@ import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
 
 function load(fetch) {
-  const context = vm.createContext({ fetch, ReadableStream, TextEncoder, TextDecoder, Response, setTimeout, clearTimeout });
-  const source = fs.readFileSync('src/lib/llm.ts', 'utf8').replace(/export /g, '');
+  const context = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), fetch, ReadableStream, TextEncoder, TextDecoder, Response, setTimeout, clearTimeout });
+  const source = fs.readFileSync('src/lib/llm.ts', 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/export /g, '');
   vm.runInContext(stripTypeScriptTypes(source, { mode: 'transform' }), context);
   return context;
 }

@@ -4,6 +4,8 @@
  * 无第三方依赖，基于 fetch + SSE 解析。
  */
 
+import { reportClientError, observeClientOperation } from './telemetry';
+
 export type ChatMessage = {
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -377,9 +379,10 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
     async start(controller) {
       const reader = body.getReader();
       let buffer = '';
+      let visibleText = false;
 
       const emit = (text: string) => {
-        if (text) controller.enqueue(encoder.encode(text));
+        if (text) {if(text.trim()) visibleText = true; controller.enqueue(encoder.encode(text));}
       };
 
       let finished = false;
@@ -389,15 +392,17 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
         if (!payload) return;
         if (payload === '[DONE]') { finished = true; return; }
         let parsed: any;
-        try { parsed = JSON.parse(payload); } catch { return; }
+        try { parsed = JSON.parse(payload); } catch (error) { reportClientError('model_response', error, 'parse'); return; }
         if (parsed.error) throw new Error(parsed.error.message || JSON.stringify(parsed.error));
         if (enforceNonThinking && (parsed.choices?.[0]?.delta?.reasoning_content || parsed.choices?.[0]?.delta?.reasoning)) {
           throw new Error('模型服务端仍返回思考内容，关闭思考未生效，已停止本次生成；未自动切换模型。');
         }
         const reason = parsed.choices?.[0]?.finish_reason || parsed.delta?.stop_reason || parsed.candidates?.[0]?.finishReason;
+        if (['content_filter','SAFETY','refusal'].includes(reason) || parsed.choices?.[0]?.delta?.refusal) reportClientError('model_response', null, 'refused');
         emit(extractDeltaText(format, parsed) ?? '');
         if (reason && onFinishReason) onFinishReason(reason);
         if (['length', 'max_tokens', 'MAX_TOKENS'].includes(reason)) {
+          reportClientError('model_response', null, 'output_limit');
           // Close normally with finish metadata so queued final bytes are not
           // discarded by controller.error before the consumer reads them.
           if (onFinishReason) { finished = true; return; }
@@ -423,6 +428,7 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
           if (done) {
             if (!finished && buffer.trim()) processLine(buffer.trim());
             if (!finished) {
+              reportClientError('model_response', null, 'interrupted');
               // Deliver queued bytes before signalling the interruption, just
               // as for a token-limit finish. Otherwise controller.error drops
               // the final received file bytes before useChat can preserve them.
@@ -432,8 +438,10 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
             break;
           }
         }
+        if (!visibleText) reportClientError('model_response', null, 'empty');
         controller.close();
       } catch (error) {
+        reportClientError('model_response', error);
         controller.error(error);
       } finally {
         void reader.cancel().catch(() => {});
@@ -449,11 +457,14 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
 export async function streamChat(opts: StreamChatOptions): Promise<Response> {
   const { url, headers, body } = buildRequest(opts);
 
-  const send = (requestBody: string) => fetch(url, {
+  const send = (requestBody: string) => observeClientOperation('model_request', async () => {const response = await fetch(url, {
     method: 'POST',
     headers,
     body: requestBody,
     signal: opts.signal,
+  });
+    if(!response.ok) reportClientError('model_request', new Error(String(response.status)), response.status === 400 ? 'http' : undefined);
+    return response;
   });
   let response = await send(body);
   let requestBody = body;
@@ -475,6 +486,7 @@ export async function streamChat(opts: StreamChatOptions): Promise<Response> {
   }
 
   if (!response.ok || !response.body) {
+    if(response.ok) reportClientError('model_response',null,'empty');
     const raw = await response.text().catch(() => '');
     let detail: string = raw;
 

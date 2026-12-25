@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import './lib/telemetry';
 
 import '~/locales/il8n';
 import { hydrateLlmConfig } from '~/lib/stores/llmConfig';

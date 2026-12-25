@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
 
 function load(files, globals = {}) {
-  const context = vm.createContext({ TextEncoder, TextDecoder, ReadableStream, Response, setTimeout, clearTimeout,
+  const context = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), TextEncoder, TextDecoder, ReadableStream, Response, setTimeout, clearTimeout,
     createScopedLogger: () => ({ warn() {}, debug() {} }), unreachable: (message) => { throw Error(message); }, ...globals });
   for (const file of files) {
     const source = fs.readFileSync(file, 'utf8').replace(/^import .*;\r?$/gm, '').replace(/export /g, '');

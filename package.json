@@ -18,7 +18,8 @@
     "preview": "vite preview",
     "prettier": "prettier -c --write \"**/**.{js,jsx,tsx,ts,less,md,json}\"",
     "test": "vitest run --environment jsdom --coverage",
-    "test:watch": "vitest --environment jsdom"
+    "test:watch": "vitest --environment jsdom",
+    "test:telemetry": "node tests/test-telemetry.cjs && node tests/test-update.cjs && node --test tests/telemetry-integration.test.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,3 +1,4 @@
+import UpdateNotice from './components/UpdateNotice';
 import { useState, useEffect } from 'react';
 import { BrowserRouter, RouterProvider, useNavigate } from 'react-router-dom';
 import { ConfigProvider, theme as AntdTheme } from 'antd';
@@ -87,6 +88,7 @@ function App() {
       }}
     >
       <RouterProvider router={router}></RouterProvider>
+      <UpdateNotice />
     </ConfigProvider>
   );
 }

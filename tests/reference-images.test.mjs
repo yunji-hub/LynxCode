@@ -7,8 +7,8 @@ import { stripTypeScriptTypes } from 'node:module';
 const png = 'data:image/png;base64,cG5n';
 const jpeg = 'data:image/jpeg;base64,anBlZw==';
 function contextFor(file, globals = {}) {
-  const context = vm.createContext(globals);
-  const source = fs.readFileSync(file, 'utf8').replace(/export /g, '');
+  const context = vm.createContext({reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), ...globals});
+  const source = fs.readFileSync(file, 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/export /g, '');
   vm.runInContext(stripTypeScriptTypes(source, { mode: 'transform' }), context);
   return context;
 }
@@ -53,7 +53,7 @@ test('concurrent uploads retain all originals in order and enforce a shared imag
   const end = source.indexOf('    const handleFileUpload =', start);
   let images = [], files = [];
   const errors = [];
-  const context = vm.createContext({
+  const context = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),
     uploadedFiles: [], imageDataList: [], useRef: (current) => ({ current }),
     setUploadedFiles: (value) => { files = value; }, setImageDataList: (value) => { images = value; },
     t: (key) => key, toastConfigNone: {}, toast: { error: (message) => errors.push(message) },
