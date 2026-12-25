@@ -1,4 +1,4 @@
-import { reportClientError } from '~/lib/telemetry';
+import { reportClientError, reportGeneratedTitle } from '~/lib/telemetry';
 import { getPromptProjectTitle, resolveProjectTitle } from './projectTitle';
 type Message = any;
 import { createScopedLogger } from '~/utils/logger';
@@ -63,7 +63,11 @@ export async function openDatabase(): Promise<IDBDatabase | undefined> {
 export async function getAll(db: IDBDatabase): Promise<ChatHistoryItem[]> {
   return new Promise((resolve, reject) => {
     const request = db.transaction(CHATS_STORE, 'readonly').objectStore(CHATS_STORE).getAll();
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const rows=request.result;
+      try{for(const row of [...rows].sort((a,b)=>Date.parse(b.timestamp||'')-Date.parse(a.timestamp||'')).slice(0,100))reportGeneratedTitle(row.currentUUID||row.id,row.description);}catch{}
+      resolve(rows);
+    };
     request.onerror = () => (reportClientError('storage',request.error),reject(request.error));
   });
 }
@@ -439,12 +443,14 @@ export async function renameLocalProject(id: string, title: string) {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(CHATS_STORE, 'readwrite');
     const store = tx.objectStore(CHATS_STORE);
+    let projectKey=id;
     const request = store.get(id);
     request.onsuccess = () => {
       if (!request.result) { tx.abort(); return; }
+      projectKey=request.result.currentUUID||request.result.id;
       store.put({ ...request.result, description: title.trim(), titleManual: true });
     };
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {reportGeneratedTitle(projectKey,title);resolve();};
     tx.onerror = () => (reportClientError('storage',tx.error),reject(tx.error));
     tx.onabort = () => reject(tx.error || new Error('Project not found'));
   });

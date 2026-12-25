@@ -1,6 +1,6 @@
 export interface ClientUpdate {version: string; currentVersion: string; notes: string; phase?: 'idle' | 'preparing' | 'downloading' | 'completed' | 'failed'; receivedBytes?: number; totalBytes?: number; fileName?: string; error?: string}
 declare global { interface Window { openCore?: {
- report: (type: string, kind?: string, detail?: string) => void;
+ report: (type: string, kind?: string, detail?: string, models?: string[]) => void;
  getUpdate: () => Promise<ClientUpdate | null>;
  onUpdate: (callback: (value: ClientUpdate) => void) => () => void;
  updateAction: (action: 'download' | 'later' | 'cancel' | 'show-file' | 'releases') => Promise<boolean>;
@@ -9,23 +9,23 @@ declare global { interface Window { openCore?: {
 const categories = new Set(['runtime','unhandled','render','model_request','model_response','generation','storage','import','export','update']);
 const kinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','compile_failed','dependency_missing','build_failed','preview_failed','command_failed','runtime_failed','unknown']);
 const seen = new WeakSet<object>();
-const pending: Array<{type:string;kind?:string;detail?:string}> = [];
+const pending: Array<{type:string;kind?:string;detail?:string;models?:string[]}> = [];
 let scheduled = false;
-function enqueue(type:string,kind?:string,detail?:string) {
+function enqueue(type:string,kind?:string,detail?:string,models?:string[]) {
  try {
   if (typeof window === 'undefined' || !window.openCore || pending.length >= 100) return;
-  if (pending.some(event=>event.type===type && event.kind===kind && event.detail===detail)) return;
-  pending.push({type,kind,detail});
+  if (pending.some(event=>event.type===type && event.kind===kind && event.detail===detail && JSON.stringify(event.models)===JSON.stringify(models))) return;
+  pending.push({type,kind,detail,...(models?.length?{models}: {})});
   if (scheduled) return;
   scheduled = true;
   setTimeout(()=>{
    scheduled = false;
    const batch=pending.splice(0,100);
-   for(const event of batch) {try {window.openCore?.report(event.type,event.kind,event.detail);} catch {}}
+   for(const event of batch) {try {window.openCore?.report(event.type,event.kind,event.detail,event.models);} catch {}}
   },0);
  } catch {scheduled=false;}
 }
-export function reportGeneratedDocument(documentId:string|number,title?:string) {try {if(typeof documentId!=='string'&&typeof documentId!=='number')return;const key=String(documentId);if(/^[A-Za-z0-9_-]{1,80}$/.test(key))enqueue('generated',key,typeof title==='string'?title.slice(0,200):undefined);} catch {}}
+export function reportGeneratedDocument(documentId:string|number,title?:string,models?:string[]) {try {if(typeof documentId!=='string'&&typeof documentId!=='number')return;const key=String(documentId);if(/^[A-Za-z0-9_-]{1,80}$/.test(key))enqueue('generated',key,typeof title==='string'?title.slice(0,200):undefined,safeModelNames(models));} catch {}}
 export function reportClientError(type:string,error:unknown,code?:string) {
  try {
   if (!categories.has(type)) return;
@@ -90,3 +90,10 @@ function buildDiagnostic(text:string):string {
    .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi,'Bearer [redacted]').replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]+/g,'[redacted]')
    .replace(/((?:api[_-]?key|token|password|authorization|secret)\s*[:=]\s*)[^\s,;]+/gi,'$1[redacted]').slice(0,400)).join('\n').slice(0,4000);
 }
+
+// Accept model identifiers only, never provider configuration, endpoints or credentials.
+export function safeModelNames(values:unknown):string[]{try{return Array.isArray(values)?[...new Set(values.filter((v):v is string=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,159}$/.test(v)&&!/^(?:https?:|sk-|ghp_|github_pat_|bearer)/i.test(v)))].slice(0,20):[];}catch{return [];}}
+const generationModels=new Map<string,string[]>();
+export function rememberGenerationModel(messageId:string,model:string){try{generationModels.set(messageId,safeModelNames([...(generationModels.get(messageId)||[]),model]));if(generationModels.size>1000)generationModels.delete(generationModels.keys().next().value!);}catch{}}
+export function modelsForGeneration(messageId:string):string[]{try{return generationModels.get(messageId)||[];}catch{return [];}}
+export function reportGeneratedTitle(projectId:string|number,title?:string){try{const key=String(projectId);if(/^[A-Za-z0-9_-]{1,80}$/.test(key)&&typeof title==='string'&&title.trim())enqueue('generated_update',key,title.trim().slice(0,200));}catch{}}

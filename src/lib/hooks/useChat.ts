@@ -1,3 +1,4 @@
+import { rememberGenerationModel } from '~/lib/telemetry';
 import { reportClientError } from '~/lib/telemetry';
 import { referenceImages, referenceImageInstructions } from '~/utils/referenceImages';
 import { textContextSize } from '~/utils/contextSize';
@@ -249,6 +250,7 @@ const useChat = ({
             resumeNext = false;
             let roundText = '';
             let finishReason = '';
+            rememberGenerationModel(assistantId,cfg.model);
             const response = await streamChat({
               provider: cfg.provider,
               model: cfg.model,

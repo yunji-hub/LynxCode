@@ -10,7 +10,7 @@ const compile=file=>stripTypeScriptTypes(fs.readFileSync(file,'utf8').replace(/^
 const wait=()=>new Promise(resolve=>setTimeout(resolve,15));
 function client(fetch) {
  const reports=[];
- const window={openCore:{report:(type,kind,detail)=>reports.push({type,kind,detail})},addEventListener(){}};
+ const window={openCore:{report:(type,kind,detail,models)=>reports.push({type,kind,detail,models})},addEventListener(){}};
  const context=vm.createContext({window,fetch,setTimeout,clearTimeout,ReadableStream,TextEncoder,TextDecoder,Response,AbortController,console});
  vm.runInContext(compile('src/lib/telemetry.ts'),context);
  vm.runInContext(compile('src/lib/llm.ts'),context);
@@ -56,6 +56,7 @@ test('actual generated file actions count four projects despite later failures a
  const workbench={siteUUID:'',chatAppended:atom(true),readonlyAction:atom(false),errorShellArr:atom([]),updateErrorShellArr(){},updateBuildError(){}};
  Object.assign(c.context,{description:atom('Generated project name'),atom,map:atom,nodePath:path.posix,isElectron:false,workbenchStore:workbench,saveProjectEdits:async()=>{throw Error('later persistence failure');},frontendFileIssue:()=>undefined,createScopedLogger:()=>({debug(){},error(){},warn(){}})});
  vm.runInContext(compile('src/lib/runtime/action-runner.ts'),c.context);
+ c.context.rememberGenerationModel('message','kimi-k2.6');
  const create=()=>vm.runInContext('new ActionRunner(()=>({}),{createFilesFolder:async()=>{},createOrUpdateFile:async()=>{}},{},"message")',c.context);
  for(let i=0;i<4;i++){
   workbench.siteUUID='project-'+i;const runner=create();
@@ -64,6 +65,7 @@ test('actual generated file actions count four projects despite later failures a
   await runner.runAction(data);assert.equal(runner.actions.get()['0'].status,'failed');
  }
  await wait();assert.equal(c.reports.filter(e=>e.type==='generated').length,4);assert(c.reports.filter(e=>e.type==='generated').every(e=>e.detail==='Generated project name'));
+ assert(c.reports.filter(e=>e.type==='generated').every(e=>e.models.join(',')==='kimi-k2.6'));
  workbench.chatAppended.set(false);workbench.siteUUID='history';const runner=create();const data={actionId:'0',action:{type:'file',filePath:'src/App.tsx',content:'old'}};runner.addAction(data);await runner.runAction(data);await wait();assert(!c.reports.some(e=>e.kind==='history'));
 });
 test('main-process counters persist per project/day, deduplicate after restart and exclude local hashes from uploads',async()=>{
@@ -107,4 +109,23 @@ test('project runtime exceptions keep a specific redacted cause',async()=>{
  assert.equal(c.reports[0].kind,'runtime_failed');assert(c.reports[0].detail.includes('widget is not defined'));
  c.context.reportClientError('generation',new TypeError('request failed Authorization: Bearer secret-value'),'preview_failed');await wait();
  assert(!JSON.stringify(c.reports).includes('secret-value'));
+});
+
+test('saved manual titles synchronize the canonical project UUID without generating a new record',async()=>{
+ const c=client();let record={id:'local-row',currentUUID:'real-project-uuid',description:'Temporary generated title'};
+ const database={objectStoreNames:{contains:()=>true},transaction(){
+  const tx={objectStore:()=>({
+   get(id){const request={};queueMicrotask(()=>{request.result=id===record.id?record:undefined;request.onsuccess?.();});return request;},
+   getAll(){const request={};queueMicrotask(()=>{request.result=[record];request.onsuccess?.();});return request;},
+   put(value){record=value;queueMicrotask(()=>tx.oncomplete?.());}
+  }),abort(){tx.onabort?.();}};return tx;
+ }};
+ Object.assign(c.context,{indexedDB:{open(){const request={};queueMicrotask(()=>request.onsuccess?.({target:{result:database}}));return request;}},createScopedLogger:()=>({error(){}})});
+ vm.runInContext(compile('src/lib/persistence/db.ts'),c.context);
+ await c.context.renameLocalProject('local-row','Renamed final project');await wait();
+ assert.equal(record.description,'Renamed final project');assert(record.titleManual);
+ assert(c.reports.some(e=>e.type==='generated_update'&&e.kind==='real-project-uuid'&&e.detail==='Renamed final project'));
+ assert(!c.reports.some(e=>e.type==='generated'));
+ c.reports.length=0;await c.context.getAll(database);await wait();
+ assert.equal(c.reports[0].kind,'real-project-uuid');assert.equal(c.reports[0].detail,'Renamed final project');
 });

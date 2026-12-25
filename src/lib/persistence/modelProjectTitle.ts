@@ -1,3 +1,4 @@
+import { reportGeneratedTitle } from '~/lib/telemetry';
 import { streamChat } from '~/lib/llm';
 import { getLlmConfig } from '~/lib/stores/llmConfig';
 import { openDatabase, getMessagesById } from './db';
@@ -63,6 +64,7 @@ async function generateTitle(record: any) {
       tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
     });
     if (saved) {
+      reportGeneratedTitle(record.currentUUID||record.id,title);
       if (workbenchStore.siteUUID === (record.currentUUID || record.id)) description.set(title);
       window.dispatchEvent(new Event('project-title-updated'));
     }
