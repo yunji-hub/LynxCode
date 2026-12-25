@@ -1,3 +1,4 @@
+import { description } from '~/lib/persistence';
 import { reportClientError, reportGeneratedDocument } from '~/lib/telemetry';
 import { saveProjectEdits } from '~/lib/persistence/db';
 import { atom, map, type MapStore } from 'nanostores';
@@ -540,7 +541,7 @@ export class ActionRunner {
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       await this.#fileStore.createOrUpdateFile(action);
-      if (!isStreaming && String(action.content ?? '').trim() && workbenchStore.siteUUID) reportGeneratedDocument(workbenchStore.siteUUID);
+      if (!isStreaming && String(action.content ?? '').trim() && workbenchStore.siteUUID) reportGeneratedDocument(workbenchStore.siteUUID,typeof description==='undefined'?undefined:description.get());
       // Streaming previews may be incomplete; only a closed file action is a saved version.
       if (!isStreaming && workbenchStore.siteUUID) await saveProjectEdits(workbenchStore.siteUUID, { [String(action.filePath).replace(/^\/home\/project\//, "")]: String(action.content ?? "") });
       logger.debug(`File written ${action.filePath}`);

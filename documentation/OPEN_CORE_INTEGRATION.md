@@ -16,3 +16,10 @@
 Generation failures distinguish `compile_failed`, `dependency_missing`, `build_failed`, `preview_failed` and `command_failed`. Compiler diagnostic lines from terminal output and repair validation are forwarded as bounded, redacted `stack` details. Arbitrary terminal output, project source and model responses are excluded. The main process validates and redacts diagnostics again. Historical code-only events cannot reconstruct lost diagnostics.
 
 Startup first checks the configured admin API. If that service fails or has no configured release for LynxCode, the client checks the official `yunji-hub/LynxCode` GitHub latest-release API with an eight-second timeout. Only a newer stable semantic version and a matching HTTPS repository release URL may produce the existing in-app notice. An explicitly configured current admin release is authoritative. GitHub network errors, rate limiting and missing releases remain silent and never block the desktop. Publishing a real newer release is required; no placeholder release is created by this integration.
+
+
+## Generated item metadata
+
+The desktop additionally posts `/api/v1/reports/generated` every five minutes using its own project token. Items contain a SHA256 object identifier, name, project/document kind, and first/latest generation timestamps. Source code, document bodies and model responses are excluded. Retries reuse the same per-instance, per-object and per-Beijing-day identity; they never inflate the existing daily counter. Metadata names can be updated without adding to that counter.
+
+The persistent queue retains up to 10,000 item/day records for 90 days, sends batches of 50 and processes at most 1,000 records per reporting interval. Failed batches remain pending with the existing timeout and retry backoff. Missing IPC, offline operation and reporting failures never block the generation workflow. Older daily counts cannot manufacture missing historical item details. The admin's instance detail page shows item metadata for the selected usage date.

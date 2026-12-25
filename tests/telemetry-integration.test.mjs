@@ -54,7 +54,7 @@ test('actual generated file actions count four projects despite later failures a
  const c=client();
  const atom=value=>({get:()=>value,set:next=>{value=next;},setKey:(key,next)=>{value={...value,[key]:next};}});
  const workbench={siteUUID:'',chatAppended:atom(true),readonlyAction:atom(false),errorShellArr:atom([]),updateErrorShellArr(){},updateBuildError(){}};
- Object.assign(c.context,{atom,map:atom,nodePath:path.posix,isElectron:false,workbenchStore:workbench,saveProjectEdits:async()=>{throw Error('later persistence failure');},frontendFileIssue:()=>undefined,createScopedLogger:()=>({debug(){},error(){},warn(){}})});
+ Object.assign(c.context,{description:atom('Generated project name'),atom,map:atom,nodePath:path.posix,isElectron:false,workbenchStore:workbench,saveProjectEdits:async()=>{throw Error('later persistence failure');},frontendFileIssue:()=>undefined,createScopedLogger:()=>({debug(){},error(){},warn(){}})});
  vm.runInContext(compile('src/lib/runtime/action-runner.ts'),c.context);
  const create=()=>vm.runInContext('new ActionRunner(()=>({}),{createFilesFolder:async()=>{},createOrUpdateFile:async()=>{}},{},"message")',c.context);
  for(let i=0;i<4;i++){
@@ -63,7 +63,7 @@ test('actual generated file actions count four projects despite later failures a
   runner.addAction(data);await runner.runAction(data,true);await wait();assert(!c.reports.some(e=>e.type==='generated'&&e.kind==='project-'+i));
   await runner.runAction(data);assert.equal(runner.actions.get()['0'].status,'failed');
  }
- await wait();assert.equal(c.reports.filter(e=>e.type==='generated').length,4);
+ await wait();assert.equal(c.reports.filter(e=>e.type==='generated').length,4);assert(c.reports.filter(e=>e.type==='generated').every(e=>e.detail==='Generated project name'));
  workbench.chatAppended.set(false);workbench.siteUUID='history';const runner=create();const data={actionId:'0',action:{type:'file',filePath:'src/App.tsx',content:'old'}};runner.addAction(data);await runner.runAction(data);await wait();assert(!c.reports.some(e=>e.kind==='history'));
 });
 test('main-process counters persist per project/day, deduplicate after restart and exclude local hashes from uploads',async()=>{
@@ -100,4 +100,11 @@ test('compiler errors retain bounded sanitized diagnostics and broken reporting 
  assert.equal(c.reports[0].kind,'compile_failed');assert(c.reports[0].detail.includes('TS6133'));assert(c.reports[0].detail.includes('TS2307'));
  assert(!JSON.stringify(c.reports).includes('private prompt'));assert(!JSON.stringify(c.reports).includes('sk-privatekey'));assert(!JSON.stringify(c.reports).includes('Bearer'));
  c.context.reportClientError('generation',new Error("Cannot find module 'react'"));await wait();assert(c.reports.some(e=>e.kind==='dependency_missing'));
+});
+
+test('project runtime exceptions keep a specific redacted cause',async()=>{
+ const c=client();c.context.reportClientError('generation',new ReferenceError('widget is not defined'),'preview_failed');await wait();
+ assert.equal(c.reports[0].kind,'runtime_failed');assert(c.reports[0].detail.includes('widget is not defined'));
+ c.context.reportClientError('generation',new TypeError('request failed Authorization: Bearer secret-value'),'preview_failed');await wait();
+ assert(!JSON.stringify(c.reports).includes('secret-value'));
 });
