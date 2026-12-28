@@ -13,6 +13,13 @@ const identity = process.env.CSC_NAME?.replace(/^Developer ID Application:\s*/, 
 const appDirectory = arch === 'x64' ? 'mac' : 'mac-arm64';
 if (!test && !process.env.CSC_NAME) throw new Error('Set CSC_NAME to your Developer ID Application identity, or use --test-package for local testing.');
 if (!test && !process.env.APPLE_KEYCHAIN_PROFILE && !(process.env.APPLE_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD && process.env.APPLE_TEAM_ID) && !(process.env.APPLE_API_KEY && process.env.APPLE_API_KEY_ID && process.env.APPLE_API_ISSUER)) throw new Error('Configure Apple notarization credentials before making a distribution package.');
+// GitHub checkouts deliberately exclude publisher credentials. Fail before downloads.
+let reportConfig = {};
+try { reportConfig = JSON.parse(await fs.readFile(path.join(root,'electron/report-config.local.json'),'utf8')); } catch {}
+const reportToken = process.env.OPEN_CORE_REPORT_TOKEN || reportConfig.reportToken;
+if (!test && (typeof reportToken !== 'string' || reportToken.length < 20 || /configure|example|placeholder/i.test(reportToken))) {
+ throw new Error('Missing report token: copy this project\'s electron/report-config.local.json from your publishing machine, or set OPEN_CORE_REPORT_TOKEN before packaging. Never commit this file.');
+}
 const release = path.join(root, '.release');
 const work = path.join(release, arch === 'x64' ? 'mac-build' : 'mac-build-arm64');
 const stage = path.join(work, 'app');
@@ -77,6 +84,7 @@ npm(['run', 'build']);
 await fs.rm(stage, { recursive: true, force: true });
 await fs.mkdir(stage, { recursive: true });
 for (const dir of ['dist', 'electron']) await fs.cp(path.join(root, dir), path.join(stage, dir), { recursive: true });
+if (reportToken) await fs.writeFile(path.join(stage,'electron/report-config.local.json'),JSON.stringify({reportToken}),{mode:0o600});
 for (const file of ['stats.html', 'stats.html.gz']) await fs.rm(path.join(stage, 'dist', file), { force: true });
 for (const file of ['LICENSE', 'NOTICE', 'TRADEMARKS.md']) await fs.copyFile(path.join(root, file), path.join(stage, file));
 await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: 'lynxcode', version: '0.1.0', private: true, main: 'electron/main.cjs', description: 'LynxCode AI website builder', author: 'AI Website Builder Contributors', license: 'Apache-2.0' }));
@@ -91,7 +99,7 @@ const config = {
     { from: editor, to: 'editor' },
     { from: path.join(editor, 'node_modules'), to: 'editor/node_modules', filter: ['**/*'] },
   ],
-  mac: { target: [{ target: 'dmg', arch: [arch] }], icon: path.join(root, 'electron/build/icon.png'), identity: test ? '-' : identity, hardenedRuntime: !test, notarize: !test, binaries: ['Contents/Resources/runtime/node', 'Contents/Resources/runtime/bin/node'] },
+  mac: { target: [{ target: 'dmg', arch: [arch] }], icon: path.join(root, 'electron/build/icon.png'), identity: test ? '-' : identity, hardenedRuntime: !test, notarize: !test, extendInfo: {NSLocalNetworkUsageDescription: 'Connect to the configured management server for usage reports and version checks.'}, binaries: ['Contents/Resources/runtime/node', 'Contents/Resources/runtime/bin/node'] },
   artifactName: `LynxCode-mac-${arch}-0.1.0.dmg`,
 };
 const configPath = path.join(work, 'electron-builder.json');
@@ -109,6 +117,8 @@ await fs.access(path.join(resources, 'runtime/lib/node_modules/npm/bin/npm-cli.j
 run(process.arch === arch ? path.join(resources, 'runtime/node') : process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(path.join(resources, 'editor/editor-plugin.mjs')).href)}); console.log('Packaged editor dependencies verified');`]);
 run('lipo', [path.join(resources, 'runtime/node'), '-verify_arch', machArch]);
 run('lipo', [path.join(release, appDirectory, 'LynxCode.app/Contents/MacOS/LynxCode'), '-verify_arch', machArch]);
+// Verify the signed output contains the permission purpose string.
+run('/usr/libexec/PlistBuddy',['-c','Print :NSLocalNetworkUsageDescription',path.join(release, appDirectory, 'LynxCode.app/Contents/Info.plist')]);
 if (process.arch !== arch) console.log('Cross-build: dependency import checked with host Node. Runtime testing on the target architecture is still required.');
 if (!test) {
   run('xcrun', ['stapler', 'validate', path.join(release, appDirectory, 'LynxCode.app')]);

@@ -17,14 +17,15 @@ async function scenario(options={}){
  const asset={name:assetName,state:'uploaded',size:payload.length,digest:'sha256:'+crypto.createHash('sha256').update(payload).digest('hex'),browser_download_url:assetUrl,...options.asset};
  const source=fs.readFileSync(path.join(root,'electron/telemetry.cjs'),'utf8');
  fs.writeFileSync(path.join(dir,'open-core-telemetry.json'),JSON.stringify({id:'test-instance',enabled:false,days:{},errors:[]}));
- const c={module:{exports:{}},require,__dirname:path.join(root,'electron'),process:{platform:'win32',arch:'x64',env:{},argv:[]},Date,URL,AbortController,setTimeout,clearTimeout,setInterval:()=>({unref(){}})};
+ const c={module:{exports:{}},require,__dirname:path.join(root,'electron'),process:{platform:'win32',arch:'x64',env:{OPEN_CORE_REPORT_TOKEN:'test-report-token-not-real'},argv:[]},Date,URL,AbortController,setTimeout,clearTimeout,setInterval:()=>({unref(){}})};
  vm.runInNewContext(source,c);
  const app=new EventEmitter();app.getPath=()=>dir;app.getVersion=()=>'0.1.0';
  const ipcMain=new EventEmitter(),powerMonitor=new EventEmitter(),parent=new EventEmitter();parent.webContents=new EventEmitter();
  const handlers=new Map();ipcMain.handle=(name,fn)=>handlers.set(name,fn);
  const dialogs=[],calls=[],notifications=[],folders=[],links=[];
  parent.webContents.send=(channel,payload)=>notifications.push({channel,payload});
- const telemetry=c.module.exports.createTelemetry({app,ipcMain,powerMonitor,net:{fetch:async endpoint=>{
+ const telemetry=c.module.exports.createTelemetry({app,ipcMain,powerMonitor,net:{fetch:async (endpoint,request)=>{
+  if(request?.method==='POST'){assert(endpoint.includes('/api/v1/reports/'));assert.equal(request.headers.Authorization,'Bearer test-report-token-not-real');return {ok:true,status:200};}
   calls.push(endpoint);
   if(options.offline)throw new Error('offline');
   if(options.noConfiguredRelease && endpoint.includes('/api/v1/versions/check'))return {ok:true,json:async()=>({update_available:false,latest:null})};

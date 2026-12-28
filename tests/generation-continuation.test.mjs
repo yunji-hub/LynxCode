@@ -162,3 +162,25 @@ test('short repeated syntax is real code, not assumed replay; tags may be split 
     assert.equal(context.mergeGenerationContinuation(full.slice(0, split), full.slice(split)), full, `split ${split}`);
   }
 });
+
+test('truncated bare Qwen code is format-corrected rather than continued as prose', () => {
+  const context = load([...utilities, 'src/utils/normalizeArtifactEnvelope.ts', 'src/lib/runtime/message-parser.ts']);
+  const bare = '```tsx\nexport default function App(){ return <div className="login">登录</div>; }';
+  assert.equal(context.generationNeedsContinuation(bare, 'length'), false);
+  assert.equal(context.generationHasUnscopedCode(artifact + file('vite-env.d.ts','setup') + close + '\n' + bare),true, 'closed setup artifacts cannot hide unparsed code');
+  assert.equal(context.generationNeedsContinuation(artifact + file('src/vite-env.d.ts','/// <reference types="vite/client" />') + '\n' + bare, 'length'), false, 'setup files followed by fenced app source need format correction too');
+  assert.equal(context.generationNeedsContinuation(artifact + '<kiwiAction type="file" filePath="README.md">\n```tsx\nexample', 'length'), true, 'fences inside file contents remain untouched');
+  assert.equal(context.generationNeedsContinuation('[kiwiArtifact id="p"]' + bare, 'length'), false);
+  assert.equal(context.generationNeedsContinuation(artifact + '<kiwiAction type="file" filePath="src/App.tsx">export default', 'length'), true);
+  assert.equal(context.generationNeedsContinuation('<kiwiArt', 'length'), true);
+  assert.equal(context.generationNeedsContinuation(artifact + file('src/App.tsx', 'export default function App(){return null;}') + close, 'stop'), false);
+  // Exercise the live file parser after a replacement, with a fresh cursor.
+  const written=[];context.written=written;
+  const parser=vm.runInContext('new StreamingMessageParser({callbacks:{onActionClose:({action})=>written.push({...action})}})',context);
+  parser.parse('unformatted',bare);
+  assert.equal(written.length,0);
+  const corrected=artifact+file('src/App.tsx','export default function App(){return <div>登录</div>;}')+close;
+  parser.parse('replacement',corrected);
+  assert.equal(written.length,1);assert.equal(written[0].filePath,'src/App.tsx');
+  assert(written[0].content.includes('登录'));
+});

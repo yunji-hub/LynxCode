@@ -23,6 +23,15 @@ if (app.isPackaged) {
 const production = app.isPackaged || process.env.NODE_ENV === 'production';
 
 let telemetry;
+function telemetryFailure(stage) {
+ try {
+  const logFs=require('node:fs'),folder=app.getPath('userData');
+  logFs.mkdirSync(folder,{recursive:true});
+  const file=require('node:path').join(folder,'open-core-diagnostics.log');
+  if(logFs.existsSync(file)&&logFs.statSync(file).size>65536)logFs.writeFileSync(file,'');
+  logFs.appendFileSync(file,JSON.stringify({time:new Date().toISOString(),stage,result:'failed'})+'\n',{mode:0o600});
+ } catch {}
+}
 const diagnostic = (type, error, fallback = 'unknown') => {
   try {
     const text = String(error?.message || error?.code || '').slice(0,4096);
@@ -110,7 +119,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360,
     height: 860,
-    icon: app.isPackaged ? path.join(process.resourcesPath, 'app-icon.ico') : path.join(__dirname, 'build', 'icon.ico'),
+    icon: process.platform === 'darwin' ? path.join(__dirname, 'build', 'icon.png') : app.isPackaged ? path.join(process.resourcesPath, 'app-icon.ico') : path.join(__dirname, 'build', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -118,7 +127,7 @@ function createWindow() {
     },
   });
 
-  try {telemetry?.start(mainWindow);} catch {}
+  try {telemetry?.start(mainWindow);} catch {telemetryFailure('initialize_window');}
 
   const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5198';
 
@@ -177,7 +186,7 @@ if (!production) {
 }
 
 app.whenReady().then(async () => {
-  try {telemetry = require('./telemetry.cjs').createTelemetry({app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow});} catch {}
+  try {telemetry = require('./telemetry.cjs').createTelemetry({app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow});} catch {telemetryFailure('initialize_module');}
   await loadConfig();
 
   // 去掉默认菜单栏（File/Edit/View 等）

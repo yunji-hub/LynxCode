@@ -22,7 +22,7 @@ import { completeStartupActions } from '~/utils/completeStartupActions';
 import { missingProjectImports } from '~/utils/missingProjectImports';
 import { frontendFileIssue, frontendCommandIssue } from '~/utils/frontendScope';
 import { projectStyleIssues } from '~/utils/repairValidation';
-import { continuationInstruction, mergeGenerationContinuation } from '~/utils/generationContinuation';
+import { continuationInstruction, mergeGenerationContinuation, generationNeedsContinuation, generationHasUnscopedCode } from '~/utils/generationContinuation';
 
 const logger = createScopedLogger('useChat');
 
@@ -285,17 +285,16 @@ const useChat = ({
               if (resuming) contentAccumulator = mergeGenerationContinuation(checkpoint, roundText + decoder.decode());
               else contentAccumulator += decoder.decode();
               updateStreamingMessage(normalizeArtifactEnvelope(contentAccumulator));
-              const unfinished = (contentAccumulator.match(/<kiwiAction\b/g) || []).length !== (contentAccumulator.match(/<\/kiwiAction>/g) || []).length
-                || (contentAccumulator.match(/<kiwiArtifact\b/g) || []).length !== (contentAccumulator.match(/<\/kiwiArtifact>/g) || []).length;
+              contentAccumulator = normalizeArtifactEnvelope(contentAccumulator);
               if (finishReason === 'stream_interrupted') throw Object.assign(new Error('模型响应流意外中断，未收到结束标记；已接收的文件会保留，请检查网络后继续。'), {code: 'MODEL_STREAM_INTERRUPTED'});
               const envelopeOnly = contentAccumulator.replace(/<kiwiAction\b[^>]*>[\s\S]*?(?:<\/kiwiAction>|$)/g, '');
               const malformedEnvelope = /\[\/?kiwi(?:Artifact|Action)\b/.test(envelopeOnly);
-              if (!malformedEnvelope && (['length', 'max_tokens', 'MAX_TOKENS'].includes(finishReason) || unfinished)) {
+              if (generationNeedsContinuation(contentAccumulator, finishReason)) {
                 throw Object.assign(new Error('Model response needs continuation'), { code: 'MODEL_OUTPUT_LIMIT' });
               }
               contentAccumulator = normalizeArtifactEnvelope(contentAccumulator);
-              if (malformedEnvelope || !/<kiwiArtifact\b[^>]*>/.test(contentAccumulator) || !contentAccumulator.includes('</kiwiArtifact>') || !Object.keys(completedMessageFiles(contentAccumulator)).length) {
-                if (formatRetried) throw new Error('模型没有返回可执行的项目文件，请重新生成。');
+              if (malformedEnvelope || generationHasUnscopedCode(contentAccumulator) || !/<kiwiArtifact\b[^>]*>/.test(contentAccumulator) || !contentAccumulator.includes('</kiwiArtifact>') || !Object.keys(completedMessageFiles(contentAccumulator)).length) {
+                if (formatRetried) throw new Error('模型连续返回了无法识别的项目文件格式，已停止自动续写；现有文件已保留，请重试。');
                 formatRetried = true;
                 requestMessages.push(
                   { role: 'assistant', content: contentAccumulator },

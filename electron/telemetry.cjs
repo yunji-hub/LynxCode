@@ -24,6 +24,14 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  let config = {};
  try { config = JSON.parse(fs.readFileSync(path.join(__dirname, 'report-config.local.json'), 'utf8')); } catch {}
  const token = process.env.OPEN_CORE_REPORT_TOKEN || config.reportToken || '';
+ // Bounded local diagnostics contain status codes only, never credentials or payloads.
+ const diagnosticFile = path.join(app.getPath('userData'), 'open-core-diagnostics.log');
+ function log(stage, result) { try {
+  fs.mkdirSync(path.dirname(diagnosticFile), {recursive:true});
+  if(fs.existsSync(diagnosticFile)&&fs.statSync(diagnosticFile).size>65536)fs.writeFileSync(diagnosticFile,'');
+  fs.appendFileSync(diagnosticFile,JSON.stringify({time:new Date().toISOString(),stage,result})+'\n',{mode:0o600});
+ } catch {} }
+ log('startup',token?'report_configured':'report_token_missing');
  let state;
  try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
  if (!state || typeof state.id !== 'string' || !state.days || !Array.isArray(state.errors)) state = { id: crypto.randomUUID(), days: {}, errors: [] };
@@ -50,7 +58,11 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  function tick() { try { tickUnsafe(); } catch {} }
  async function request(route, body) {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000);
-  try { return await net.fetch(BASE.replace(/\/$/, '') + route, { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token } : {}, ...(body ? {body: JSON.stringify(body)} : {}), signal: controller.signal, credentials: 'omit' }); } finally { clearTimeout(timer); }
+  try { return await net.fetch(BASE.replace(/\/$/, '') + route, { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token } : {}, ...(body ? {body: JSON.stringify(body)} : {}), signal: controller.signal, credentials: 'omit' }); }
+  catch (failure) {
+   const code=String(failure?.cause?.code||failure?.code||failure?.name||'network').replace(/[^A-Za-z0-9_-]/g,'').slice(0,80);
+   log(body?'report_network':'version_network',code);throw failure;
+  } finally { clearTimeout(timer); }
  }
  async function flush() {
   if (busy || !platform || !token || Date.now() < nextAttempt) return;
@@ -61,13 +73,13 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
     if (!d.dirty) continue;
     const duration_seconds = Math.floor(d.duration_seconds), generated_count = d.generated_count;
     const response = await request('/api/v1/reports/daily', {...common(), usage_date, duration_seconds, generated_count});
-    if (!response.ok) throw new Error(String(response.status));
+    if (!response.ok) {log('report_http',response.status);throw new Error(String(response.status));}
     if (Math.floor(d.duration_seconds) === duration_seconds && d.generated_count === generated_count) d.dirty = false;
     save();
    }
    for (const event of [...state.errors]) {
     const response = await request('/api/v1/reports/errors', {...common(), ...event});
-    if (!response.ok) throw new Error(String(response.status));
+    if (!response.ok) {log('report_http',response.status);throw new Error(String(response.status));}
     state.errors = state.errors.filter(e => e.event_id !== event.event_id); save();
    }
    const pendingItems=Object.values(state.items).filter(item=>item.dirty).slice(0,1000);
@@ -78,8 +90,8 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
     if(!response.ok)throw new Error(String(response.status));
     batch.forEach((item,index)=>{if(item.title===items[index].title&&item.last_generated_at===items[index].last_generated_at&&JSON.stringify(safeModels(item.models))===JSON.stringify(items[index].models)&&JSON.stringify(safeLabels(item.model_labels,safeModels(item.models)))===JSON.stringify(items[index].model_labels))item.dirty=false;});save();
    }
-   failures = 0; nextAttempt = 0;
-  } catch { nextAttempt = Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(failures++, 6)) + Math.random()*10000; }
+   log('report','success'); failures = 0; nextAttempt = 0;
+  } catch { log('report','failed_retry_queued'); nextAttempt = Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(failures++, 6)) + Math.random()*10000; }
   finally { busy = false; }
  }
  const errorKinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','compile_failed','dependency_missing','build_failed','preview_failed','command_failed','runtime_failed','unknown']);
@@ -169,28 +181,42 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
   } finally {clearTimeout(timer);}
  }
  async function checkVersion(parent) {
-  if (!platform) return;
+  if (!platform) return false;
+  log('version','checking');
   try {
    let latest;
    try {
     const response=await request(`/api/v1/versions/check?project=${PROJECT}&current_version=${encodeURIComponent(app.getVersion())}&os=${platform}`);
-    if(response.ok){const data=await response.json();if(data.update_available===true)latest=data.latest;else if(data.latest)return;}
+    log('version_http',response.status);
+    if(response.ok){const data=await response.json();if(data.update_available===true)latest=data.latest;else if(data.latest){log('version','up_to_date');return true;}}
     else error('update',response.status===429?'rate_limit':response.status>=500?'unavailable':'http');
    } catch {error('update','network');}
    if(!latest)latest=await githubVersion();
-   if(!latest)return;
+   if(!latest)return false;
    const url=new URL(latest.releases_url);
-   if(url.protocol!=='https:'||url.host!=='github.com'||url.username||url.password||url.search||url.hash||!/^\/yunji-hub\/LynxCode\/releases(?:\/tag\/[^/]+)?\/?$/.test(url.pathname))return;
+   if(url.protocol!=='https:'||url.host!=='github.com'||url.username||url.password||url.search||url.hash||!/^\/yunji-hub\/LynxCode\/releases(?:\/tag\/[^/]+)?\/?$/.test(url.pathname)){log('version','invalid_release_url');return true;}
    releaseUrl=url.href;updateWindow=parent;
    updateInfo={phase:'idle',receivedBytes:0,totalBytes:0,version:String(latest.version).slice(0,32),currentVersion:app.getVersion(),notes:String(latest.notes||'').slice(0,6000)};
    if(!parent.isDestroyed?.())parent.webContents.send('open-core:update',updateInfo);
-  } catch {error('update','network');}
+   log('version','update_ready');return true;
+  } catch {log('version','failed');error('update','network');return false;}
  }
  function start(parent) {
-  if (process.argv.includes('--smoke-test') || started) return;
+  if (process.argv.includes('--smoke-test')) return;
+  // Bind every new macOS window; initialize process-wide timers only once.
+  const loaded = () => {
+   void flush();
+   const attempt = async (remaining) => {
+    if(parent.isDestroyed?.())return;
+    if(await checkVersion(parent))return;
+    if(remaining>0){const timer=setTimeout(()=>void attempt(remaining-1),15000);timer?.unref?.();}
+   };
+   void attempt(2);
+  };
+  parent.webContents.once('did-finish-load', loaded);
+  if (started) return;
   started = true;
   daily(beijingDay()).dirty=true;prune();save();
-  parent.webContents.once('did-finish-load', () => {void checkVersion(parent);});
   setInterval(tick, 15000).unref(); setInterval(()=>void flush(), 300000).unref();
   powerMonitor.on('suspend', () => {tick(); suspended = true;}); powerMonitor.on('resume', () => {suspended = false; lastTick = Date.now();});
   parent.on('blur',()=>{tick(); save();});

@@ -17,6 +17,33 @@ const actionKey = (attributes: string, content: string) => {
   return undefined;
 };
 
+/** Detect fenced source outside file actions, leaving fenced file contents intact. */
+export function generationHasUnscopedCode(text: string): boolean {
+  const outside = text.replace(/<kiwiAction\b[^>]*>[\s\S]*?(?:<\/kiwiAction>|$)/g, '');
+  return /(?:^|\n)\s*```(?:tsx?|jsx?|html|css|json|javascript|typescript|vue|svelte)(?:\s|$)/i.test(outside);
+}
+
+/** A length finish cannot make bare Markdown executable. Correct the format
+ * before continuing a response that has no recognizable project envelope.
+ * Partial canonical opening tags remain resumable at arbitrary stream splits.
+ */
+export function generationNeedsContinuation(text: string, finishReason: string): boolean {
+  const envelopeOnly = text.replace(/<kiwiAction\b[^>]*>[\s\S]*?(?:<\/kiwiAction>|$)/g, '');
+  if (/\[\/?kiwi(?:Artifact|Action)\b/.test(envelopeOnly)) return false;
+  if (generationHasUnscopedCode(text)) return false;
+  const trimmed = text.trimEnd();
+  const canonical = /<kiwiArtifact\b[^>]*>/.test(text);
+  const partialOpening = trimmed.lastIndexOf('<');
+  const partialTag = partialOpening >= 0 ? trimmed.slice(partialOpening) : '';
+  const partialArtifact = partialTag.length > 1 && (
+    '<kiwiArtifact'.startsWith(partialTag) || /^<kiwiArtifact(?:\s[^>]*)?$/.test(partialTag)
+  );
+  if (!canonical && !partialArtifact) return false;
+  const unfinished = (text.match(/<kiwiAction\b/g) || []).length !== (text.match(/<\/kiwiAction>/g) || []).length
+    || (text.match(/<kiwiArtifact\b/g) || []).length !== (text.match(/<\/kiwiArtifact>/g) || []).length;
+  return ['length', 'max_tokens', 'MAX_TOKENS'].includes(finishReason) || unfinished;
+}
+
 export function continuationInstruction(previous: string): string {
   const completed = [...previous.matchAll(actionPattern)].map((m) => actionKey(m[1], m[2])).filter(Boolean);
   return `Continue exactly after the last character of your interrupted response. Do not repeat any prefix, restart a file/artifact, or use Markdown fences. Complete the current unfinished file and remaining project files, then close the action/artifact tags and provide missing installation/start actions. These actions are already complete and MUST NOT be generated or modified again:\n${JSON.stringify(completed)}\nThe full interrupted response above is the authoritative checkpoint.`;
