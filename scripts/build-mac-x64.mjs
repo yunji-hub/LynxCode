@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import macExecutableUuid from './mac-executable-uuid.cjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (process.platform !== 'darwin') throw new Error('Run this script on macOS.');
@@ -91,6 +92,7 @@ await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: 'lyn
 const config = {
   appId: 'com.lynxcode.websitebuilder', productName: 'LynxCode', electronVersion: '33.4.11', asar: true, npmRebuild: false,
   electronDist,
+  afterPack: path.join(root, 'scripts/mac-executable-uuid.cjs'),
   directories: { app: stage, output: release, buildResources: path.join(root, 'electron/build') },
   files: ['dist/**/*', 'electron/**/*', 'package.json', 'LICENSE', 'NOTICE', 'TRADEMARKS.md'],
   extraResources: [
@@ -117,6 +119,9 @@ await fs.access(path.join(resources, 'runtime/lib/node_modules/npm/bin/npm-cli.j
 run(process.arch === arch ? path.join(resources, 'runtime/node') : process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(path.join(resources, 'editor/editor-plugin.mjs')).href)}); console.log('Packaged editor dependencies verified');`]);
 run('lipo', [path.join(resources, 'runtime/node'), '-verify_arch', machArch]);
 run('lipo', [path.join(release, appDirectory, 'LynxCode.app/Contents/MacOS/LynxCode'), '-verify_arch', machArch]);
+// Verify only: UUIDs must never be rewritten after signing/notarization.
+await macExecutableUuid.verifyBundle(path.join(release, appDirectory, 'LynxCode.app'), 'com.lynxcode.websitebuilder', 'LynxCode');
+run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', path.join(release, appDirectory, 'LynxCode.app')]);
 // Verify the signed output contains the permission purpose string.
 run('/usr/libexec/PlistBuddy',['-c','Print :NSLocalNetworkUsageDescription',path.join(release, appDirectory, 'LynxCode.app/Contents/Info.plist')]);
 if (process.arch !== arch) console.log('Cross-build: dependency import checked with host Node. Runtime testing on the target architecture is still required.');
