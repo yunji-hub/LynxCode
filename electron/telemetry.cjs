@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const PROJECT = 'lynxcode';
-const BASE = process.env.OPEN_CORE_API_URL || 'http://127.0.0.1:3080';
+const BASE = process.env.OPEN_CORE_API_URL || 'http://192.168.11.222:3080';
 function beijingDay(time = Date.now()) { return new Date(time + 8 * 3600000).toISOString().slice(0, 10); }
 function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow }) {
  const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : null;
