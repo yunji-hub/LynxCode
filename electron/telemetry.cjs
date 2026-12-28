@@ -2,6 +2,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
+// Windows 11 uses NT 10.0. Keep the build while reporting the product name.
+function systemVersion(platform = process.platform, release = os.release(), getSystemVersion = process.getSystemVersion) {
+ try {
+  if (platform === 'win32') {
+   const match = /^10\.0\.(\d+)(?:\.\d+)?$/.exec(release);
+   if (match) return `Windows ${Number(match[1]) >= 22000 ? '11' : '10'} (Build ${match[1]})`;
+   return `Windows ${release}`;
+  }
+  // Electron exposes the macOS product version; os.release() is Darwin's kernel.
+  if (platform === 'darwin') return typeof getSystemVersion === 'function' ? `macOS ${getSystemVersion()}` : '';
+ } catch {}
+ return '';
+}
 const PROJECT = 'lynxcode';
 const BASE = process.env.OPEN_CORE_API_URL || 'http://192.168.11.222:3080';
 function beijingDay(time = Date.now()) { return new Date(time + 8 * 3600000).toISOString().slice(0, 10); }
@@ -25,7 +38,7 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  function prune() { const cutoff = beijingDay(Date.now() - 89 * 86400000); for (const day of Object.keys(state.days)) if (day < cutoff) delete state.days[day]; for(const [key,item] of Object.entries(state.items))if(!item||typeof item.usage_date!=='string'||item.usage_date<cutoff)delete state.items[key]; state.errors = state.errors.filter(e => e.occurred_at.slice(0,10) >= cutoff).slice(-100); }
  function safeModels(values){try{return Array.isArray(values)?[...new Set(values.filter(v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,159}$/.test(v)&&!/^(?:https?:|sk-|ghp_|github_pat_|bearer)/i.test(v)))].slice(0,20):[];}catch{return [];}}
  function safeLabels(value,models){try{if(!value||typeof value!=='object'||Array.isArray(value))return {};return Object.fromEntries(Object.entries(value).filter(([id,label])=>models.includes(id)&&typeof label==='string'&&label.trim()&&label.length<=160&&!/[\u0000-\u001f\u007f]|https?:\/\/|Bearer\s|sk-|ghp_|github_pat_/i.test(label)).map(([id,label])=>[id,label.trim()]));}catch{return {};}}
- function common() { return { project: PROJECT, instance_id: state.id, os: platform, app_version: app.getVersion() }; }
+ function common() { return { project: PROJECT, instance_id: state.id, os: platform, os_version: systemVersion(), app_version: app.getVersion() }; }
  function daily(day) { return state.days[day] ||= { duration_seconds: 0, generated_count: 0, dirty: true }; }
  function tickUnsafe() {
   const now = Date.now(), start = lastTick; lastTick = now;
@@ -47,7 +60,7 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    for (const [usage_date, d] of Object.entries(state.days)) {
     if (!d.dirty) continue;
     const duration_seconds = Math.floor(d.duration_seconds), generated_count = d.generated_count;
-    const response = await request('/api/v1/reports/daily', {...common(), os_version: os.release(), usage_date, duration_seconds, generated_count});
+    const response = await request('/api/v1/reports/daily', {...common(), usage_date, duration_seconds, generated_count});
     if (!response.ok) throw new Error(String(response.status));
     if (Math.floor(d.duration_seconds) === duration_seconds && d.generated_count === generated_count) d.dirty = false;
     save();
