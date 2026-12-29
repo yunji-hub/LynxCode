@@ -1,5 +1,7 @@
 # LynxCode / AI 建站平台
 
+在线体验：[https://chat.lynxcode.cn](https://chat.lynxcode.cn)
+
 Windows x64、macOS Intel 和 Apple Silicon 安装包：[GitHub Releases](https://github.com/yunji-hub/LynxCode/releases)。
 
 [English](./README.md)

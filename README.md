@@ -1,5 +1,7 @@
 # AI Website Builder
 
+Online demo: [https://chat.lynxcode.cn](https://chat.lynxcode.cn)
+
 [中文文档](./README.zh-CN.md)
 
 Windows x64, macOS Intel and Apple Silicon installers are available from [GitHub Releases](https://github.com/yunji-hub/LynxCode/releases).
