@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
 
 function load(fetch, window) {
-  const context = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), fetch, URL, AbortSignal, window });
+  const context = vm.createContext({ runtimeText: (zh, en) => zh, reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), fetch, URL, AbortSignal, window });
   const source = fs.readFileSync('src/utils/modelCatalog.ts', 'utf8')
     .replace(/^import type .*;$/gm, '').replace(/export /g, '');
   vm.runInContext(stripTypeScriptTypes(source, { mode: 'transform' }), context);
@@ -79,7 +79,7 @@ test('one provider failure cannot discard successful catalogs and fallbacks are 
   const source = fs.readFileSync('src/utils/constants.ts', 'utf8');
   const body = source.slice(source.indexOf('export async function getModelList('), source.indexOf('\nasync function getTogetherModels'));
   const catalog = load();
-  const context = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),
+  const context = vm.createContext({ runtimeText: (zh, en) => zh, reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(),
     PROVIDER_LIST: [
       { name: 'Fail', staticModels: [{ name: 'fallback', provider: 'Fail' }], getDynamicModels: async () => { throw new Error('offline'); } },
       { name: 'Live', staticModels: [], getDynamicModels: async () => [{ name: 'new', provider: 'Live' }] },
@@ -104,7 +104,7 @@ test('Qwen keeps its own chat families and Kimi uses the official endpoint', asy
 
 test('Kimi and Qwen stream via their official OpenAI-compatible endpoints without thinking', async () => {
   for (const provider of ['Kimi', 'Qwen']) {
-    const context = vm.createContext({ reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), fetch: async (url, options) => {
+    const context = vm.createContext({ runtimeText: (zh, en) => zh, reportClientError() {}, reportGeneratedDocument() {}, observeClientOperation: async (_type, operation) => operation(), fetch: async (url, options) => {
       assert.equal(url, provider === 'Kimi' ? 'https://api.moonshot.cn/v1/chat/completions' : 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions');
       const body = JSON.parse(options.body);
       if (provider === 'Kimi') assert.equal(body.thinking.type, 'disabled');

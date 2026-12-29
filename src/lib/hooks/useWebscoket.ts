@@ -1,5 +1,7 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { atom } from 'nanostores';
 import { useRef, useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CODE_PLAN_ENTERPRISE, CODE_PLAN_PRO_MONTH, CODE_PLAN_PRO_YEARLY } from '~/utils/recharge';
 
 const retryCount = atom<number>(0);
@@ -13,6 +15,7 @@ interface useWebsocketProps {
 }
 
 const useWebsocket = ({ url, token, permissions, enabled = true }: useWebsocketProps) => {
+  const { i18n } = useTranslation();
   const ws = useRef<WebSocket | null>(null);
   // const retryCount = useRef(0);
   const retryTimeout = useRef<any>(null);
@@ -23,14 +26,18 @@ const useWebsocket = ({ url, token, permissions, enabled = true }: useWebsocketP
   const MAX_RETRY = 5;
 
   const [wsMessage, setWsMessage] = useState<any>(null);
-  const [wsReadyState, setWsReadyState] = useState({ key: 0, value: '正在连接中' });
+  const [wsReadyState, setWsReadyState] = useState({ key: 0, value: runtimeText('正在连接中', 'Connecting') });
 
   const stateArr = [
-    { key: 0, value: '正在连接中' },
-    { key: 1, value: '已经连接并且可以通讯' },
-    { key: 2, value: '连接正在关闭' },
-    { key: 3, value: '连接已关闭或者没有连接成功' },
+    { key: 0, value: runtimeText('正在连接中', 'Connecting') },
+    { key: 1, value: runtimeText('已经连接并且可以通讯', 'Connected') },
+    { key: 2, value: runtimeText('连接正在关闭', 'Closing connection') },
+    { key: 3, value: runtimeText('连接已关闭或者没有连接成功', 'Disconnected') },
   ];
+
+  useEffect(() => {
+    setWsReadyState(stateArr[ws.current?.readyState ?? 0]);
+  }, [i18n.language]);
 
   const sendMessage = (msg: string) => {
     if (ws.current?.readyState === WebSocket.OPEN) {

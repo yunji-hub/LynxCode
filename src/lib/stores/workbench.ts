@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { validateRepair } from '~/utils/repairValidation';
 import { historicalActionStatus } from '~/utils/conversationSnapshot';
 import { saveProjectEdits } from '~/lib/persistence/db';
@@ -362,7 +363,7 @@ export class WorkbenchStore {
     try {
       await Promise.race([
         this.kiwiTerminal.ready(),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('执行终端未就绪，请重新打开项目后重试')), 15000); }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(runtimeText('执行终端未就绪，请重新打开项目后重试', 'The terminal is not ready. Reopen the project and retry.'))), 15000); }),
       ]);
     } finally { clearTimeout(timer); }
     if (this.siteUUID !== project) return;
@@ -379,8 +380,8 @@ export class WorkbenchStore {
       if (this.siteUUID !== project) return;
       const result = await this.kiwiTerminal.executeCommand(command.command, this.#previewsStore, 'history-restart', command.type, command.cwd);
       if (!result || result.exitCode !== 0) {
-        this.kiwiTerminal.terminal?.write('\r\n[Command failed; history startup stopped.]\r\n');
-        throw new Error(`${command.command} 执行失败（退出码 ${result?.exitCode ?? '未知'}）：${result?.output?.slice(-1500) || '未返回执行结果'}`);
+        this.kiwiTerminal.terminal?.write(runtimeText('\r\n[命令执行失败，已停止启动历史项目。]\r\n', '\r\n[Command failed; history startup stopped.]\r\n'));
+        throw new Error(`${command.command}: ${runtimeText('执行失败（退出码', 'Command failed (exit code')} ${result?.exitCode ?? runtimeText('未知', 'unknown')}): ${result?.output?.slice(-1500) || runtimeText('未返回执行结果', 'No execution result was returned')}`);
       }
     }
   }
@@ -459,7 +460,7 @@ export class WorkbenchStore {
     }
 
     await this.#filesStore.saveFile(filePath, document.value);
-    if (this.siteUUID !== project) throw new Error('Project changed during file save.');
+    if (this.siteUUID !== project) throw new Error(runtimeText('保存文件期间项目发生变化。', 'Project changed during file save.'));
     if (project) {
       const relative = filePath.replace(/^\/home\/project\//, '');
       await saveProjectEdits(project, {[relative]:document.value});
@@ -568,17 +569,17 @@ export class WorkbenchStore {
         waitForWrites: async () => {
           for (let attempt = 0; ; attempt++) {
             await this.waitForActions();
-            if (this.siteUUID !== project || !this.fixProblems.get()) throw new Error('Repair cancelled.');
+            if (this.siteUUID !== project || !this.fixProblems.get()) throw new Error(runtimeText('修复已取消。', 'Repair cancelled.'));
             const actions = Object.values(this.artifacts.get()[artifactMessageId]?.runner.actions.get() || {});
             const latestFiles = new Map<string, any>();
             for (const action of actions as any[]) if (action.type === 'file') latestFiles.set(action.filePath, action);
             const lastCommand = [...actions].reverse().find((action: any) => ['shell','start'].includes(action.type) && ['complete','failed'].includes(action.status)) as any;
             const failedAction = [...latestFiles.values()].find(action => action.status === 'failed') || (lastCommand?.status === 'failed' ? lastCommand : undefined);
-            if (failedAction) throw new Error(`A repair action failed: ${failedAction.error || failedAction.content || failedAction.filePath}`);
+            if (failedAction) throw new Error(`${runtimeText('修复操作失败', 'A repair action failed')}: ${failedAction.error || failedAction.content || failedAction.filePath}`);
             const files = currentFiles();
             if (Object.entries(expectedFiles).every(([path, content]) => files[path] === content) &&
                 !actions.some((action: any) => action.type === 'file' && ['pending', 'running'].includes(action.status))) break;
-            if (attempt >= 100) throw new Error('Repair file writes did not complete.');
+            if (attempt >= 100) throw new Error(runtimeText('修复文件尚未写入完成。', 'Repair file writes did not complete.'));
             await new Promise((resolve) => setTimeout(resolve, 100));
           }
         },
@@ -599,14 +600,14 @@ export class WorkbenchStore {
       this.updateBuildError(false);
       const pkg = JSON.parse(currentFiles()['package.json'] || '{}');
       const startScript = ['dev', 'start', 'serve'].find((name) => typeof pkg.scripts?.[name] === 'string' && pkg.scripts[name].trim());
-      if (!startScript) throw new Error('package.json 缺少可用的 dev、start 或 serve 预览脚本，修复尚未完成。');
+      if (!startScript) throw new Error(runtimeText('package.json 缺少可用的 dev、start 或 serve 预览脚本，修复尚未完成。', 'package.json has no usable dev, start or serve preview script. The repair is not complete.'));
       if (startScript && this.siteUUID === project && this.fixProblems.get()) {
         const result = await this.kiwiTerminal.executeCommand(`npm run ${startScript}`, this.#previewsStore, 'repair-validation', 'start');
         this.artifacts.get()[artifactMessageId]?.runner.recordCommandResult?.(`npm run ${startScript}`, result);
-        if (!result || result.exitCode !== 0) throw new Error(result?.output || 'Preview restart failed.');
+        if (!result || result.exitCode !== 0) throw new Error(result?.output || runtimeText('预览重启失败。', 'Preview restart failed.'));
       }
       if (this.siteUUID === project && this.fixProblems.get()) {
-        if (this.buildError?.get()) throw new Error('Preview reported a new error after the build passed. Check the current preview diagnostics.');
+        if (this.buildError?.get()) throw new Error(runtimeText('构建通过后预览出现新错误，请查看当前预览诊断信息。', 'Preview reported a new error after the build passed. Check the current preview diagnostics.'));
         this.repairResult.set({messageId, status: 'passed'});
       }
     } catch (error) {
@@ -958,7 +959,7 @@ export class WorkbenchStore {
       const owner = githubUsername || Cookies.get('githubUsername');
 
       if (!githubToken || !owner) {
-        throw new Error('GitHub token or username is not set in cookies or provided.');
+        throw new Error(runtimeText('未配置 GitHub 访问令牌或用户名。', 'GitHub token or username is not set in cookies or provided.'));
       }
 
       // Initialize Octokit with the auth token
@@ -989,7 +990,7 @@ export class WorkbenchStore {
       const files = this.files.get();
 
       if (!files || Object.keys(files).length === 0) {
-        throw new Error('No files found to push');
+        throw new Error(runtimeText('没有可推送的文件', 'No files found to push'));
       }
 
       // Create blobs for each file
@@ -1012,7 +1013,7 @@ export class WorkbenchStore {
       const validBlobs = blobs.filter(Boolean); // Filter out any undefined blobs
 
       if (validBlobs.length === 0) {
-        throw new Error('No valid files to push');
+        throw new Error(runtimeText('没有可推送的有效文件', 'No valid files to push'));
       }
 
       // Get the latest commit SHA (assuming main branch, update dynamically if needed)

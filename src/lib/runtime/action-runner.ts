@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { description } from '~/lib/persistence';
 import { reportClientError, reportGeneratedDocument, modelsForGeneration, labelsForGeneration } from '~/lib/telemetry';
 import { saveProjectEdits } from '~/lib/persistence/db';
@@ -171,12 +172,12 @@ export class ActionRunner {
     for (const [id, action] of Object.entries(this.actions.get())) {
       if (!['shell','start'].includes(action.type) || action.content.trim() !== command.trim()) continue;
       if (result?.exitCode === 0) this.#updateAction(id, {status:'complete',executed:true,error:undefined});
-      else this.#updateAction(id, {status:'failed',executed:true,error:result?.output || 'Preview restart failed'});
+      else this.#updateAction(id, {status:'failed',executed:true,error:result?.output || runtimeText('预览重启失败', 'Preview restart failed')});
     }
   }
 
   restoreHistoricalStatus(id: string, saved: {status: ActionStatus; error?: string}) {
-    if (saved.status === 'failed') this.#updateAction(id, {status:'failed',error:saved.error || 'Command failed',executed:true});
+    if (saved.status === 'failed') this.#updateAction(id, {status:'failed',error:saved.error || runtimeText('命令执行失败', 'Command failed'),executed:true});
     else this.#updateAction(id, {status:saved.status,executed:true,error:saved.error});
   }
 
@@ -281,7 +282,7 @@ export class ActionRunner {
           const latestFiles = new Map<string, ActionState>();
           for (const state of preceding) if (state.type === 'file') latestFiles.set(state.filePath, state);
           const failed = [...latestFiles.values()].find(state => state.status === 'failed') || (lastCommand?.status === 'failed' ? lastCommand : undefined);
-          if (failed?.status === 'failed') throw new Error(`A prerequisite command failed; this preview was not started.\n${failed.type === 'file' ? failed.filePath : failed.content}\n${failed.error}`);
+          if (failed?.status === 'failed') throw new Error(`${runtimeText('前置命令执行失败，未启动本次预览。', 'A prerequisite command failed; this preview was not started.')}\n${failed.type === 'file' ? failed.filePath : failed.content}\n${failed.error}`);
         }
         const issue = frontendCommandIssue(action.content);
         if (issue) throw new Error(issue);
@@ -306,7 +307,7 @@ export class ActionRunner {
       }
 
       if (!['file', 'shell', 'start'].includes(action.type)) {
-        throw new Error(`Unsupported action type: ${action.type || '(missing)'}`);
+        throw new Error(`${runtimeText('不支持的操作类型', 'Unsupported action type')}: ${action.type || runtimeText('未提供', '(missing)')}`);
       }
 
       this.#updateAction(actionId, {
@@ -368,7 +369,7 @@ export class ActionRunner {
 
     if (resp?.exitCode != 0) {
       workbenchStore.readonlyAction.set(false);
-      throw new Error(resp?.output || 'Failed To Execute Shell Command');
+      throw new Error(resp?.output || runtimeText('命令执行失败', 'Failed To Execute Shell Command'));
     }
   }
 
@@ -419,7 +420,7 @@ export class ActionRunner {
     logger.debug(`${action.type} Shell Response: [exit code:${resp?.exitCode}]`);
 
     if (resp?.exitCode != 0) {
-      throw new Error(resp?.output || 'Failed To Execute Shell Command');
+      throw new Error(resp?.output || runtimeText('命令执行失败', 'Failed To Execute Shell Command'));
     }
   }
 
@@ -478,7 +479,7 @@ export class ActionRunner {
     logger.debug(`${action.type} Shell Response: [exit code:${resp?.exitCode}]`);
 
     if (resp?.exitCode != 0) {
-      throw new Error(resp?.output || 'Failed To Start Application');
+      throw new Error(resp?.output || runtimeText('应用启动失败', 'Failed To Start Application'));
     }
     return resp;
   }

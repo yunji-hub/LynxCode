@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 /** Re-read diagnostics after queued writes/saves, instead of using a React render's stale closure. */
 export function collectRepairDiagnostics(entries: any[], pattern: RegExp, ignored: (line: string) => boolean): string {
   const blocks = new Set<string>();
@@ -58,7 +59,7 @@ export async function validateRepair(options: {
     if (JSON.stringify(options.files()) !== JSON.stringify(files)) throw new Error('Source changed during verification; run verification again.');
     result = diagnostic;
     if (!diagnostic || (diagnostic.exitCode !== 0 && !hasBuildDiagnostic(diagnostic.output))) {
-      throw new Error(`Repair verification failed: [LYNX_DIAGNOSTICS_MISSING]\n构建失败，但未取得具体诊断。已补跑一次详细日志；请检查构建命令、运行环境和执行日志，不能据此猜测源码错误。\n首次构建（退出码 ${first.exitCode}）：\n${first.output}\n详细构建（退出码 ${diagnostic?.exitCode ?? 'unknown'}）：\n${diagnostic?.output || '未收到执行结果'}`);
+      throw new Error(`Repair verification failed: [LYNX_DIAGNOSTICS_MISSING]\n${runtimeText('构建失败，但未取得具体诊断。已补跑一次详细日志；请检查构建命令、运行环境和执行日志，不能据此猜测源码错误。', 'The build failed without specific diagnostics. A detailed logging retry was attempted. Check the build command, environment and logs before changing source code.')}\n${runtimeText('首次构建（退出码', 'Initial build (exit code')} ${first.exitCode}):\n${first.output}\n${runtimeText('详细构建（退出码', 'Detailed build (exit code')} ${diagnostic?.exitCode ?? 'unknown'}):\n${diagnostic?.output || runtimeText('未收到执行结果', 'No execution result was returned')}`);
     }
   }
   if (!result || result.exitCode !== 0) throw new Error(result?.output ? `Repair verification failed:\n${repairFailureDetails(result.output, result.exitCode)}` : 'Repair verification did not complete successfully.');

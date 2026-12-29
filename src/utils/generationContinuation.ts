@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { readActionAttribute } from './artifactActions';
 
 const actionPattern = /<kiwiAction\b([^>]*)>([\s\S]*?)<\/kiwiAction>/g;
@@ -94,10 +95,10 @@ export function mergeGenerationContinuation(previous: string, response: string):
       const partial = previous.slice(tagEnd + 1);
       const restarted = [...suffix.matchAll(/<kiwiAction\b([^>]*)>/g)].find((m) =>
         path && pathKey(readActionAttribute(m[1], 'filePath') || '') === pathKey(path));
-      if (!restarted) throw new Error('续写未从当前未完成文件接续，已保留现有文件，请重试。');
+      if (!restarted) throw new Error(runtimeText('续写未从当前未完成文件接续，已保留现有文件，请重试。', 'Continuation did not resume the unfinished file. Existing files are preserved; please retry.'));
       const contentStart = restarted.index! + restarted[0].length;
       if (!suffix.slice(contentStart).startsWith(partial)) {
-        throw new Error('续写内容与文件断点不一致，已阻止覆盖现有文件，请重试。');
+        throw new Error(runtimeText('续写内容与文件断点不一致，已阻止覆盖现有文件，请重试。', 'Continuation does not match the file checkpoint. Existing files were protected from being overwritten; please retry.'));
       }
       suffix = suffix.slice(contentStart + partial.length);
     }

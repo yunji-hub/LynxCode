@@ -11,7 +11,7 @@ const wait=()=>new Promise(resolve=>setTimeout(resolve,15));
 function client(fetch) {
  const reports=[];
  const window={openCore:{report:(type,kind,detail,models,modelLabels)=>reports.push({type,kind,detail,models,modelLabels})},addEventListener(){}};
- const context=vm.createContext({window,fetch,setTimeout,clearTimeout,ReadableStream,TextEncoder,TextDecoder,Response,AbortController,console});
+ const context=vm.createContext({ runtimeText: (zh, en) => zh,window,fetch,setTimeout,clearTimeout,ReadableStream,TextEncoder,TextDecoder,Response,AbortController,console});
  vm.runInContext(compile('src/lib/telemetry.ts'),context);
  vm.runInContext(compile('src/lib/llm.ts'),context);
  return {context,window,reports};

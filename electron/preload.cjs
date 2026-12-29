@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('openCore', {
 
 contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
+  setLanguage: language => ipcRenderer.send('app:language', language),
   fetchModelCatalog: (request) => ipcRenderer.invoke('models:catalog', request),
 
   // 工作目录

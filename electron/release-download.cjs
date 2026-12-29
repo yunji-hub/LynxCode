@@ -1,3 +1,4 @@
+const { runtimeText } = require('./runtime-language.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -37,7 +38,7 @@ function createReleaseDownloader({app, net, dialog, shell, platform, arch, onPro
    const expectedPath = `/${REPOSITORY}/releases/download/${encodeURIComponent(release.tag_name)}/${encodeURIComponent(asset.name)}`;
    if (url.origin !== 'https://github.com' || url.username || url.password || url.search || url.hash || url.pathname !== expectedPath) throw new Error('asset_missing');
    clearTimeout(timer);
-   const selection = await dialog.showSaveDialog(parent, {title: '保存安装包', defaultPath: path.join(app.getPath('downloads'), asset.name), filters:[{name: platform === 'windows' ? 'Windows 安装包' : 'macOS 安装包', extensions:[platform === 'windows' ? 'exe' : 'dmg']}]});
+   const selection = await dialog.showSaveDialog(parent, {title: runtimeText('保存安装包', 'Save installer'), defaultPath: path.join(app.getPath('downloads'), asset.name), filters:[{name: platform === 'windows' ? runtimeText('Windows 安装包', 'Windows installer') : runtimeText('macOS 安装包', 'macOS installer'), extensions:[platform === 'windows' ? 'exe' : 'dmg']}]});
    if (selection.canceled || !selection.filePath || signal.aborted) return 'cancelled';
    partial = selection.filePath + '.' + crypto.randomUUID() + '.part';
    total = asset.size;

@@ -5,6 +5,8 @@ import HttpApi from 'i18next-http-backend';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
 import langs from '~/locales';
+import { setRuntimeLanguage } from './runtimeText';
+import { electronAPI } from '~/lib/electronBridge';
 
 const language = (() => {
   try {
@@ -117,7 +119,9 @@ i18n
 export default i18n;
 
 const updateDocumentLanguage = (language: string) => {
+  setRuntimeLanguage(language);
   document.documentElement.lang = language.replace('_', '-');
+  try { electronAPI?.setLanguage?.(language); } catch { /* Language sync must never interrupt the UI. */ }
 };
 updateDocumentLanguage(i18n.language);
 i18n.on('languageChanged', updateDocumentLanguage);

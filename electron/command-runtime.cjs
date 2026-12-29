@@ -1,3 +1,4 @@
+const { runtimeText } = require('./runtime-language.cjs');
 const { spawn } = require('node:child_process');
 
 function runStreamingCommand(command, cwd, send, options = {}) {
@@ -10,13 +11,13 @@ function runStreamingCommand(command, cwd, send, options = {}) {
     if (event.status === 'data') output = (output + event.data).slice(-200000);
     send(event);
   };
-  emit({ status: 'data', data: `[exec] Running: ${command}\n` });
+  emit({ status: 'data', data: `[exec] ${runtimeText('正在执行', 'Running')}: ${command}\n` });
   let heartbeat;
   const startHeartbeat = () => {
     if (!install || ended) return;
     heartbeat = setInterval(() => {
       if (Date.now() - lastOutput >= (options.heartbeatMs || 10000)) {
-        send({ status: 'data', data: `[npm install] Waiting for dependency installation (${Math.round((Date.now() - started) / 1000)}s)...\n` });
+        send({ status: 'data', data: `[npm install] ${runtimeText('正在等待依赖安装', 'Waiting for dependency installation')} (${Math.round((Date.now() - started) / 1000)}s)...\n` });
       }
     }, options.heartbeatMs || 10000);
     heartbeat.unref();

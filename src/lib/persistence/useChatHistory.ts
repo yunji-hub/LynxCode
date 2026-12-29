@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { ensureModelProjectTitle } from './modelProjectTitle';
 import { getPromptProjectTitle, resolveProjectTitle } from './projectTitle';
 import { getProjectEdits, saveProjectEdits, getProjectCommands } from './db';
@@ -115,7 +116,7 @@ export function useChatHistory() {
     const startup = historyStartup.current;
     if (!ready || !startup || historyStartupStarted.current) return;
     historyStartupStarted.current = true;
-    const notice = toast.loading('正在检查历史项目并启动预览…');
+    const notice = toast.loading(runtimeText('正在检查历史项目并启动预览…', 'Checking the saved project and starting its preview…'));
     let superseded = false;
     const clearNotice = () => { superseded = true; toast.dismiss(notice); };
     // A later repair/manual startup owns the current result. Its successful
@@ -130,17 +131,17 @@ export function useChatHistory() {
         if (workbenchStore.siteUUID !== startup.project) return;
         const commands = resolveHistoryCommands(saved, initialMessages, startup.files);
         if (!commands.some(command => command.type === 'start')) {
-          throw new Error('历史项目未保存可用的预览启动指令，请补充启动指令后重试。');
+          throw new Error(runtimeText('历史项目未保存可用的预览启动指令，请补充启动指令后重试。', 'The saved project has no usable preview startup command. Add one and retry.'));
         }
         await workbenchStore.restartHistory(commands);
         if (workbenchStore.siteUUID !== startup.project) return;
         workbenchStore.currentView.set('preview');
-        if (!superseded) toast.update(notice, { render: '历史项目预览已启动', type: 'success', isLoading: false, autoClose: 3000 });
+        if (!superseded) toast.update(notice, { render: runtimeText('历史项目预览已启动', 'Saved project preview started'), type: 'success', isLoading: false, autoClose: 3000 });
       } catch (error: any) {
         if (superseded || workbenchStore.siteUUID !== startup.project) return;
         // Detailed output is already retained in the terminal/problem history.
         // Never put the full stack trace in a non-dismissible overlay.
-        toast.update(notice, { render: '历史项目启动失败，请查看左侧问题记录或终端详情，修复后重试。', type: 'error', isLoading: false, autoClose: 5000, closeButton: true, closeOnClick: true, pauseOnHover: false });
+        toast.update(notice, { render: runtimeText('历史项目启动失败，请查看左侧问题记录或终端详情，修复后重试。', 'Could not start the saved project. Check its issue records or terminal, fix the problem and retry.'), type: 'error', isLoading: false, autoClose: 5000, closeButton: true, closeOnClick: true, pauseOnHover: false });
       } finally {
         if (workbenchStore.siteUUID !== startup.project) toast.dismiss(notice);
       }
@@ -193,7 +194,7 @@ export function useChatHistory() {
             }
 
             const localMessages: Message[] = Array.isArray(record.messages) ? record.messages : [];
-            const localTitle = (record.description || record.title) || '未命名项目';
+            const localTitle = (record.description || record.title) || runtimeText('未命名项目', 'Untitled project');
 
             // Restore the latest version of each file without executing historical commands.
             const restoredFiles: Record<string, string> = {};
@@ -507,7 +508,7 @@ export function useChatHistory() {
 
       // 标题（从 artifact 提取）
       if (!description.get() && (getPromptProjectTitle(messages) || firstTitle || firstArtifact?.title)) {
-        description.set(getPromptProjectTitle(messages) || firstTitle || firstArtifact?.title || '未命名项目');
+        description.set(getPromptProjectTitle(messages) || firstTitle || firstArtifact?.title || runtimeText('未命名项目', 'Untitled project'));
       }
       const savedTitle = description.get();
       const savedUrlId = urlId || snapshotId;

@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 /**
  * 本地模型调用层：前端直连用户配置的模型服务（14 家 provider），
  * 返回可读文本流（ReadableStream<Uint8Array>），供 useChat / usePromptEnhancer 消费。
@@ -395,7 +396,7 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
         try { parsed = JSON.parse(payload); } catch (error) { reportClientError('model_response', error, 'parse'); return; }
         if (parsed.error) throw new Error(parsed.error.message || JSON.stringify(parsed.error));
         if (enforceNonThinking && (parsed.choices?.[0]?.delta?.reasoning_content || parsed.choices?.[0]?.delta?.reasoning)) {
-          throw new Error('模型服务端仍返回思考内容，关闭思考未生效，已停止本次生成；未自动切换模型。');
+          throw new Error(runtimeText('模型服务端仍返回思考内容，关闭思考未生效，已停止本次生成；未自动切换模型。', 'The model still returned reasoning after it was disabled. Generation stopped; the selected model was not changed.'));
         }
         const reason = parsed.choices?.[0]?.finish_reason || parsed.delta?.stop_reason || parsed.candidates?.[0]?.finishReason;
         if (['content_filter','SAFETY','refusal'].includes(reason) || parsed.choices?.[0]?.delta?.refusal) reportClientError('model_response', null, 'refused');
@@ -433,7 +434,7 @@ function sseToText(body: ReadableStream<Uint8Array>, format: ApiFormat, onFinish
               // as for a token-limit finish. Otherwise controller.error drops
               // the final received file bytes before useChat can preserve them.
               if (onFinishReason) onFinishReason('stream_interrupted');
-              else throw Object.assign(new Error('模型响应流意外中断，未收到结束标记；已接收的文件会保留，请检查网络后继续。'), {code: 'MODEL_STREAM_INTERRUPTED'});
+              else throw Object.assign(new Error(runtimeText('模型响应流意外中断，未收到结束标记；已接收的文件会保留，请检查网络后继续。', 'The model response stream ended without a completion marker. Received files are preserved. Check your network before continuing.')), {code: 'MODEL_STREAM_INTERRUPTED'});
             }
             break;
           }
@@ -500,10 +501,10 @@ export async function streamChat(opts: StreamChatOptions): Promise<Response> {
     }
 
     if (response.status === 401 || response.status === 403) {
-      throw new Error(`鉴权失败 (${response.status})：API Key 无效或未配置。${String(detail).slice(0, 200)}`);
+      throw new Error(`${runtimeText('鉴权失败', 'Authentication failed')} (${response.status}): ${runtimeText('API Key 无效或未配置。', 'The API key is invalid or missing. ')}${String(detail).slice(0, 200)}`);
     }
 
-    throw new Error(`模型请求失败 (${response.status}): ${String(detail).slice(0, 200)}`);
+    throw new Error(`${runtimeText('模型请求失败', 'Model request failed')} (${response.status}): ${String(detail).slice(0, 200)}`);
   }
 
   const format = getFormat(opts.provider);

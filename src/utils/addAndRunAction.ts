@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { workbenchStore } from '~/lib/stores/workbench';
 import { saveProjectCommands } from '~/lib/persistence/db';
 import { getHistoryCommands } from './historyCommands';
@@ -136,7 +137,7 @@ export const customerRunCommand = async (command: string, messageId: string, act
   const runner = artifacts[messageId]?.runner;
   const actions = runner?.actions?.get?.() || {};
   const selectedId = actionId ?? Object.keys(actions).reverse().find(id => actions[id].content === command && ['shell','start'].includes(actions[id].type));
-  if (!runner || selectedId === undefined || !actions[selectedId] || actions[selectedId].content !== command) throw new Error('指令已失效，请重新打开当前项目后重试。');
+  if (!runner || selectedId === undefined || !actions[selectedId] || actions[selectedId].content !== command) throw new Error(runtimeText('指令已失效，请重新打开当前项目后重试。', 'This command is no longer valid. Reopen the current project and retry.'));
   return await runner.runStartEditAction(selectedId);
 };
 

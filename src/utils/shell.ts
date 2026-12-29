@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { toast } from 'react-toastify';
 import type { ITerminal } from '~/types/terminal';
 import { coloredText } from '~/utils/terminal';
@@ -298,9 +299,9 @@ export class KiwiShell {
                   // 主进程回传的实际执行目录（相对项目根目录）
                   const actualDir = parsed.data || '';
                   if (actualDir) {
-                    this.terminal?.write(`# 执行目录: ${actualDir}\n`);
+                    this.terminal?.write(`# ${runtimeText('执行目录', 'Working directory')}: ${actualDir}\n`);
                   } else {
-                    this.terminal?.write('# 执行目录: 项目根目录\n');
+                    this.terminal?.write(`# ${runtimeText('执行目录', 'Working directory')}: ${runtimeText('项目根目录', 'Project root')}\n`);
                   }
                   return;
                 }
@@ -340,7 +341,7 @@ export class KiwiShell {
                   }
                 } else if (parsed?.status === 'error') {
                   if (typeof parsed.output === 'string') terminalBuffer = parsed.output;
-                  terminalBuffer += `\nExecution error: ${parsed.data ?? 'Command failed'}\n`;
+                  terminalBuffer += `\n[execution error] ${runtimeText('执行失败', 'Execution error')}: ${parsed.data ?? runtimeText('命令执行失败', 'Command failed')}\n`;
                   workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
                   toast.error(`${il8n.t('chatTask.titleError')} - ${parsed.data ?? ''}`, toastConfigNone);
                   finish({ output: terminalBuffer, exitCode: 1, streamEnded: true });
@@ -349,7 +350,7 @@ export class KiwiShell {
                   // 已在 dev 启动时提前结束本次等待，这里只做监听清理
                   if (settled) {
                     if (typeof parsed.code === 'number' && parsed.code !== 0) {
-                      terminalBuffer += `\nExecution error: preview process exited with code ${parsed.code}\n`;
+                      terminalBuffer += `\n[execution error] ${runtimeText('预览进程退出，退出码', 'Preview process exited with code')} ${parsed.code}\n`;
                       workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
                     }
                     off();
@@ -358,7 +359,7 @@ export class KiwiShell {
                   // 同步终端输出到 store，让错误行识别 / 自动修复也能拿到内容
                   const exitCode = typeof parsed.code === 'number' ? parsed.code : 1;
                   if (exitCode !== 0) {
-                    terminalBuffer += `\n[execution error] Command exited with code ${exitCode}: ${command}\n`;
+                    terminalBuffer += `\n[execution error] ${runtimeText('命令退出，退出码', 'Command exited with code')} ${exitCode}: ${command}\n`;
                   }
                   if (terminalBuffer) {
                     workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
@@ -386,7 +387,7 @@ export class KiwiShell {
                 )
                 .catch((err) => {
                   console.error('run command error', err);
-                  terminalBuffer += `\nExecution error: ${String(err?.message || err)}\n`;
+                  terminalBuffer += `\n[execution error] ${runtimeText('执行失败', 'Execution error')}: ${String(err?.message || err)}\n`;
                   workbenchStore.updateTerminalContent(terminalBuffer, diagnosticRound);
                   finish({ output: terminalBuffer, exitCode: 1, streamEnded: true });
                 });
@@ -410,13 +411,13 @@ export class KiwiShell {
           });
           if (!response.ok) {
             const detail = (await response.text().catch(() => '')).slice(0, 16000);
-            const output = `Execution error: ${command}: HTTP ${response.status} ${response.statusText}\n${detail}`;
+            const output = `[execution error] ${runtimeText('执行失败', 'Execution error')}: ${command}: HTTP ${response.status} ${response.statusText}\n${detail}`;
             terminal.write(coloredText.red(output + '\n'));
             workbenchStore.updateTerminalContent(output, diagnosticRound);
             return { output, exitCode: 1, streamEnded: true };
           }
 
-          if (!response.body) throw new Error('Execution response has no stream');
+          if (!response.body) throw new Error(runtimeText('执行响应未包含输出流', 'Execution response has no stream'));
           const reader = response.body.getReader();
           return await new Promise<ExecutionResult>((resolve) => {
             let settled = false;
@@ -454,7 +455,7 @@ export class KiwiShell {
                       if (!line.startsWith('data:')) continue;
                       const parsed = JSON.parse(line.slice(5));
                       if (parsed.status === 'data') write(String(parsed.data || ''));
-                      if (parsed.status === 'error') write(`[execution error] ${String(parsed.data || 'Command failed')}\n`);
+                      if (parsed.status === 'error') write(`[execution error] ${String(parsed.data || runtimeText('命令执行失败', 'Command failed'))}\n`);
                       if (parsed.status === 'DONE' && parsed.domain) {
                         priviews.updatePreviews(parsed.domain.replace('localhost', window.location.hostname));
                         isWebStartDev.set(true);
@@ -466,8 +467,8 @@ export class KiwiShell {
                         ended = true;
                         if (typeof parsed.output === 'string') output = parsed.output;
                         const code = typeof parsed.code === 'number' ? parsed.code : 1;
-                        if (code !== 0 && !output.includes('[execution error]')) write(`\n[execution error] Command exited with code ${code}: ${command}\n`);
-                        write(`\n[exit code: ${code}]\n$ `);
+                        if (code !== 0 && !output.includes('[execution error]')) write(`\n[execution error] ${runtimeText('命令退出，退出码', 'Command exited with code')} ${code}: ${command}\n`);
+                        write(`\n[${runtimeText('退出码', 'exit code')}: ${code}]\n$ `);
                         syncOutput();
                         finish(code);
                         return;
@@ -475,7 +476,7 @@ export class KiwiShell {
                     }
                   }
                   if (done) {
-                    if (!ended) throw new Error('Execution stream disconnected');
+                    if (!ended) throw new Error(runtimeText('执行输出流已断开', 'Execution stream disconnected'));
                     return;
                   }
                 }
@@ -492,7 +493,7 @@ export class KiwiShell {
         } catch (error) {
           console.log('exe_npm error', error);
           this.#isStreaming = false;
-          const output = `Execution error: ${command}\n${error instanceof Error ? error.message : String(error)}`;
+          const output = `[execution error] ${runtimeText('执行失败', 'Execution error')}: ${command}\n${error instanceof Error ? error.message : String(error)}`;
           this.terminal?.write(coloredText.red(output + '\n'));
           workbenchStore.updateTerminalContent(output, diagnosticRound);
           // Do not rerun an install after an ambiguous transport failure: the

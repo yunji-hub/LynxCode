@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { readActionAttribute, completedMessageFiles } from './artifactActions';
 import { parseCommandCwd } from './commandCwd';
 
@@ -24,5 +25,5 @@ export function completeStartupActions(content: string, files: Record<string, st
   const missing: string[] = [];
   if (!hasInstall && (options.isNewWorkspace || changedDependencies)) missing.push('<kiwiAction type="shell">npm install</kiwiAction>');
   if (!hasStart) missing.push(`<kiwiAction type="start">npm run ${script}</kiwiAction>`);
-  return missing.length ? `${content}\n<kiwiArtifact id="preview-startup" title="启动项目预览" type="app">\n${missing.join('\n')}\n</kiwiArtifact>` : content;
+  return missing.length ? `${content}\n<kiwiArtifact id="preview-startup" title="${runtimeText('启动项目预览', 'Start project preview')}" type="app">\n${missing.join('\n')}\n</kiwiArtifact>` : content;
 }

@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { referenceImageInstructions } from '~/utils/referenceImages';
 import { useState, useEffect } from 'react';
 import { createScopedLogger } from '~/utils/logger';
@@ -32,7 +33,7 @@ export function usePromptEnhancer() {
     try {
       const cfg = getLlmConfig();
       if (!cfg.apiKey && !['Ollama', 'LMStudio'].includes(cfg.provider)) {
-        throw new Error(`请先在「设置」中配置 ${cfg.provider} 的 API Key`);
+        throw new Error(runtimeText(`请先在「设置」中配置 ${cfg.provider} 的 API Key`, `Configure the ${cfg.provider} API key in Settings first.`));
       }
       const response = await streamChat({
         provider: cfg.provider,

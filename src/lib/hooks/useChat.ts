@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 import { rememberGenerationModel } from '~/lib/telemetry';
 import { reportClientError } from '~/lib/telemetry';
 import { referenceImages, referenceImageInstructions } from '~/utils/referenceImages';
@@ -224,7 +225,7 @@ const useChat = ({
 
           const cfg = getLlmConfig();
           if (!cfg.apiKey && !['Ollama', 'LMStudio'].includes(cfg.provider)) {
-            throw new Error(`请先在「设置」中配置 ${cfg.provider} 的 API Key`);
+            throw new Error(runtimeText(`请先在「设置」中配置 ${cfg.provider} 的 API Key`, `Configure the ${cfg.provider} API key in Settings first.`));
           }
           const requestMessages = buildLlmMessages(newUserText, newUserImages);
           if (!['Kimi', 'Qwen'].includes(cfg.provider) && textContextSize(requestMessages) > 240000) {
@@ -286,7 +287,7 @@ const useChat = ({
               else contentAccumulator += decoder.decode();
               updateStreamingMessage(normalizeArtifactEnvelope(contentAccumulator));
               contentAccumulator = normalizeArtifactEnvelope(contentAccumulator);
-              if (finishReason === 'stream_interrupted') throw Object.assign(new Error('模型响应流意外中断，未收到结束标记；已接收的文件会保留，请检查网络后继续。'), {code: 'MODEL_STREAM_INTERRUPTED'});
+              if (finishReason === 'stream_interrupted') throw Object.assign(new Error(runtimeText('模型响应流意外中断，未收到结束标记；已接收的文件会保留，请检查网络后继续。', 'The model response stream ended without a completion marker. Received files are preserved. Check your network before continuing.')), {code: 'MODEL_STREAM_INTERRUPTED'});
               const envelopeOnly = contentAccumulator.replace(/<kiwiAction\b[^>]*>[\s\S]*?(?:<\/kiwiAction>|$)/g, '');
               const malformedEnvelope = /\[\/?kiwi(?:Artifact|Action)\b/.test(envelopeOnly);
               if (generationNeedsContinuation(contentAccumulator, finishReason)) {
@@ -294,7 +295,7 @@ const useChat = ({
               }
               contentAccumulator = normalizeArtifactEnvelope(contentAccumulator);
               if (malformedEnvelope || generationHasUnscopedCode(contentAccumulator) || !/<kiwiArtifact\b[^>]*>/.test(contentAccumulator) || !contentAccumulator.includes('</kiwiArtifact>') || !Object.keys(completedMessageFiles(contentAccumulator)).length) {
-                if (formatRetried) throw new Error('模型连续返回了无法识别的项目文件格式，已停止自动续写；现有文件已保留，请重试。');
+                if (formatRetried) throw new Error(runtimeText('模型连续返回了无法识别的项目文件格式，已停止自动续写；现有文件已保留，请重试。', 'The model repeatedly returned an unrecognized project file format. Automatic continuation stopped. Existing files are preserved; please retry.'));
                 formatRetried = true;
                 requestMessages.push(
                   { role: 'assistant', content: contentAccumulator },
@@ -360,7 +361,7 @@ const useChat = ({
               updateStreamingMessage(contentAccumulator);
               const shellCommands = [...contentAccumulator.matchAll(/<kiwiAction\b[^>]*\btype=["'](?:shell|start)["'][^>]*>([\s\S]*?)<\/kiwiAction>/g)].map((match) => match[1]).join('\n');
               if (isNewWorkspace && (!/\b(?:npm|pnpm|yarn|bun)\s+(?:install|ci|i|add)\b/.test(shellCommands) || !/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve)\b/.test(shellCommands))) {
-                if (startupRetried) throw new Error('模型已生成文件，但未提供完整的依赖安装和预览启动指令，请继续生成。');
+                if (startupRetried) throw new Error(runtimeText('模型已生成文件，但未提供完整的依赖安装和预览启动指令，请继续生成。', 'The model generated files without complete dependency installation and preview startup commands. Please continue generation.'));
                 startupRetried = true;
                 requestMessages.push(
                   { role: 'assistant', content: contentAccumulator },
@@ -372,8 +373,8 @@ const useChat = ({
               break;
             } catch (error: any) {
               if (error?.code !== 'MODEL_OUTPUT_LIMIT' || abortController.signal.aborted) throw error;
-              if (contentAccumulator.length <= checkpoint.length) throw new Error('自动续写未产生新内容，已保留现有文件，请重试。');
-              if (++outputContinuations > 32) throw new Error('自动续写次数已达上限，已保留生成内容，请继续生成。');
+              if (contentAccumulator.length <= checkpoint.length) throw new Error(runtimeText('自动续写未产生新内容，已保留现有文件，请重试。', 'Automatic continuation produced no new content. Existing files are preserved; please retry.'));
+              if (++outputContinuations > 32) throw new Error(runtimeText('自动续写次数已达上限，已保留生成内容，请继续生成。', 'The automatic continuation limit was reached. Generated content is preserved; please continue generation.'));
               resumeNext = true;
               updateStreamingMessage.flush();
               workbenchStore.kiwiTerminal.terminal?.write(i18n.language.startsWith('zh')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {stripTypeScriptTypes} from 'node:module';
-const ctx=vm.createContext({});
+const ctx=vm.createContext({ runtimeText: (zh, en) => zh,});
 for(const file of ['artifactActions','commandCwd','completeStartupActions']){
   const source=fs.readFileSync(`src/utils/${file}.ts`,'utf8').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'');
   vm.runInContext(stripTypeScriptTypes(source,{mode:'transform'})+'\nglobalThis.complete = typeof completeStartupActions === "function" ? completeStartupActions : undefined;',ctx);

@@ -18,6 +18,7 @@ export interface ElectronCommandOutput {
 export interface ElectronAPI {
   isElectron: boolean;
   fetchModelCatalog?: (request: {provider:string;endpoint:string;apiKey:string}) => Promise<{supported:boolean;ok?:boolean;status?:number;data?:unknown;error?:string}>;
+  setLanguage?: (language: string) => void;
   setTheme: (theme: 'dark' | 'light') => Promise<void>;
   getWorkingDir: () => Promise<string>;
   getProjectDir: (siteUUID: string) => Promise<string>;

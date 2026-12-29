@@ -9,6 +9,10 @@ const { pathToFileURL } = require('node:url');
 const fs = require('node:fs').promises;
 const path = require('node:path');
 const os = require('node:os');
+const { runtimeText, setLanguage } = require('./runtime-language.cjs');
+ipcMain.on('app:language', (event, language) => {
+  if (mainWindow && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame) setLanguage(language);
+});
 const { runStreamingCommand } = require('./command-runtime.cjs');
 const { fetchModelCatalog } = require('./model-catalog.cjs');
 
@@ -158,13 +162,13 @@ function createWindow() {
     let timer;
     Promise.race([
       window.webContents.executeJavaScript('window.__lynxFlushHistory ? window.__lynxFlushHistory() : undefined'),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('保存仍未完成，请稍后重试。')), 10000); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(runtimeText('保存仍未完成，请稍后重试。', 'Saving has not finished. Please try again shortly.'))), 10000); }),
     ]).then(() => {
       allowClose = true;
       if (!window.isDestroyed()) window.close();
     }).catch(error => {
       savingBeforeClose = false;
-      dialog.showErrorBox('历史记录保存失败，窗口尚未关闭', String(error.message || error));
+      dialog.showErrorBox(runtimeText('历史记录保存失败，窗口尚未关闭', 'History could not be saved. The window remains open.'), String(error.message || error));
     }).finally(() => clearTimeout(timer));
   });
 
@@ -277,7 +281,7 @@ app.whenReady().then(async () => {
     const target = path.join(projectDir, safeRel);
 
     if (!target.startsWith(path.resolve(projectDir))) {
-      throw new Error('Invalid path');
+      throw new Error(runtimeText('无效的路径', 'Invalid path'));
     }
 
     await fs.mkdir(path.dirname(target), { recursive: true });
@@ -295,9 +299,9 @@ app.whenReady().then(async () => {
     const updates = {};
     for (const edit of edits) {
       const target = path.resolve(root, edit.file_path);
-      if (!target.startsWith(root + path.sep)) throw Error('Invalid project file');
+      if (!target.startsWith(root + path.sep)) throw Error(runtimeText('无效的项目文件', 'Invalid project file'));
       const current = await fs.readFile(target, 'utf8');
-      if (current !== edit.file_content) throw Error('Project changed; reload preview before saving');
+      if (current !== edit.file_content) throw Error(runtimeText('项目已发生变化，请重新加载预览后再保存', 'Project changed; reload preview before saving'));
       updates[edit.file_path] = applySourcePatches(current, edit.patches);
     }
     const written = [];

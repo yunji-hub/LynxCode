@@ -1,4 +1,6 @@
 import test from 'node:test';
+import language from '../electron/runtime-language.cjs';
+language.setLanguage('en_US');
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';

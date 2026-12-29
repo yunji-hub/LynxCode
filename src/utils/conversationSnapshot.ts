@@ -1,3 +1,4 @@
+import { runtimeText } from '~/locales/runtimeText';
 /** Serializable presentation data. File contents remain in the original message
  * and project edits; functions, AbortSignals and live store objects never enter IDB. */
 export function snapshotActions(actions: Record<string, any>): Record<string, any> {
@@ -27,6 +28,6 @@ export function snapshotConversation(messages: any[], artifacts: Record<string, 
 
 export function historicalActionStatus(saved: any): {status: any; error?: string} | undefined {
   if (!saved || !['pending','running','complete','failed','aborted'].includes(saved.status)) return undefined;
-  if (['pending','running'].includes(saved.status)) return {status:'aborted',error:'上次执行未完成，重新打开后不会自动重放此历史指令。'};
+  if (['pending','running'].includes(saved.status)) return {status:'aborted',error:runtimeText('上次执行未完成，重新打开后不会自动重放此历史指令。', 'The previous execution did not finish. This historical command will not be replayed automatically.')};
   return {status:saved.status,...(saved.error ? {error:String(saved.error)} : {})};
 }
