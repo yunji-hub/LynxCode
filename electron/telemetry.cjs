@@ -16,7 +16,7 @@ function systemVersion(platform = process.platform, release = os.release(), getS
  return '';
 }
 const PROJECT = 'lynxcode';
-const BASE = process.env.OPEN_CORE_API_URL || 'http://192.168.11.222:3080';
+const BASE = process.env.OPEN_CORE_API_URL || 'https://open-source.yunji-ai.cn';
 function beijingDay(time = Date.now()) { return new Date(time + 8 * 3600000).toISOString().slice(0, 10); }
 function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow }) {
  const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : null;
